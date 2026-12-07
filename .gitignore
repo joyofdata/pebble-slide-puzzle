@@ -1,0 +1,3 @@
+# Pebble / waf build artifacts
+build/
+.lock-waf*

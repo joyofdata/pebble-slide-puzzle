@@ -5,6 +5,7 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 ## Targets
 - Pebble Time 2 (`emery`)
 - Pebble Round 2 (`gabbro`)
+- Only these two: `package.json` `targetPlatforms` lists exactly `emery` and `gabbro`.
 - Hardware reference: https://developer.repebble.com/guides/tools-and-resources/hardware-information/
 - Both devices have a touchscreen. Verify screen sizes, color depth and the touch API against the
   hardware page / SDK docs before use; never rely on memory.
@@ -16,6 +17,18 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   explicit "implement X" grants bulk permission for the agreed scope. Exception: keep this
   CLAUDE.md up to date at any time.
 - CLAUDE.md holds durable information only (rules, conventions, architecture). No progress/status notes.
+
+## Code style
+- All C code follows `.clang-format` (`BasedOnStyle: Microsoft`: 4-space indent, braces on their own
+  line, 120-column limit).
+- clang-format runs via uvx: `uvx clang-format -i <file>` (format), `uvx clang-format --dry-run --Werror <file>` (check).
+- Format every C file Claude writes or edits before presenting it.
+
+## Git
+- Default branch: `master`.
+- Never commit unless explicitly asked; the user commits manually after reviewing the diff.
+- Watch `git status`; point out uncommitted or stray changes and suggest logical commit points.
+- No build artifacts in git: keep `.gitignore` up to date (`build/`, `.lock-waf*`).
 
 ## Development approach
 - Develop iteratively. Keep every iteration minimal and simple so the user (new to C and Pebble) can
