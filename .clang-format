@@ -1,3 +1,7 @@
 ---
 BasedOnStyle: Microsoft
+# Long calls: break after "(", indent the arguments one level, and put ")" on its own line.
+AlignAfterOpenBracket: false
+BreakAfterOpenBracketFunction: true
+BreakBeforeCloseBracketFunction: true
 ...

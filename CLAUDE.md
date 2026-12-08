@@ -20,15 +20,30 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 
 ## Code style
 - All C code follows `.clang-format` (`BasedOnStyle: Microsoft`: 4-space indent, braces on their own
-  line, 120-column limit).
+  line, 120-column limit). Long calls break after `(`, arguments are indented one level, and `)`
+  goes on its own line (`AlignAfterOpenBracket: false`, `BreakAfterOpenBracketFunction` and
+  `BreakBeforeCloseBracketFunction: true`; option names verified with clang-format 23.1.5,
+  other versions may differ).
+- Prefer a named local over an inline compound literal in calls (e.g. `WindowHandlers handlers = {...};`).
 - clang-format runs via uvx: `uvx clang-format -i <file>` (format), `uvx clang-format --dry-run --Werror <file>` (check).
-- Format every C file Claude writes or edits before presenting it.
+- A project hook (`.claude/settings.json`, PostToolUse on Write|Edit) runs clang-format automatically
+  after Claude edits a `.c` or `.h` file. Run it manually only for files edited outside Claude.
+- `uvx clang-format` is expected to work. The hook reports any failure (exit 2, stderr to Claude):
+  then stop and fix the cause (e.g. missing `jq`/`uvx`), never bypass the hook or skip formatting.
+
+- No magic numbers: derive a value from its meaning (e.g. `cos_lookup(DEG_TO_TRIGANGLE(45))`
+  instead of `707 / 1000`) or give it a name, and explain it in a comment.
+
+## Build
+- Ignore the linker warning "LOAD segment with RWX permissions": it comes from the SDK's
+  `pebble_app.ld.template` (single `APP (rwx)` region) and is harmless on Pebble. Don't suppress it.
 
 ## Git
 - Default branch: `master`.
 - Never commit unless explicitly asked; the user commits manually after reviewing the diff.
 - Watch `git status`; point out uncommitted or stray changes and suggest logical commit points.
-- No build artifacts in git: keep `.gitignore` up to date (`build/`, `.lock-waf*`).
+- No build artifacts or machine-specific files in git: keep `.gitignore` up to date (`build/`,
+  `.lock-waf*`, `compile_commands.json`, `.vscode/`).
 
 ## Development approach
 - Develop iteratively. Keep every iteration minimal and simple so the user (new to C and Pebble) can
@@ -36,11 +51,18 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 
 ## Terminology
 - **Tile n**: the tile with value n printed on it (1..15).
+- **Field**: one square of the board (holds a tile or is empty). Use only the term "field" for
+  that: not "cell", and "position" only in the sense below.
 - **Position n**: the field where tile n sits in the solved puzzle (1..16, row-major, position 16
   is empty when solved).
+- The puzzle consists of fields. Every field holds a tile, except one empty field, which holds no
+  tile (`NO_TILE`). The board is the array `tile_on`, a map field index → tile, named after the
+  relation so lookups read as a sentence: `tile_on[i]` is the tile on field `i`, or `NO_TILE`.
+- Naming convention: `xs` is a collection of elements denoted `x` in code, and `n_xs` is its size
+  (`fields` / `field` / `n_fields`).
 
 ## Game rules
-- 15 tiles numbered 1..15 on a 4x4 grid; one field is empty.
+- Default: 15 tiles numbered 1..15 on a 4x4 grid; one field is empty. The app may also offer 3x3 and 5x5.
 - A tile may only move into the empty field, and only if it is adjacent to it.
 - At any time 2, 3 or 4 tiles are movable, each in exactly one direction (towards the empty field).
 
@@ -57,13 +79,22 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - Square board, as large as possible, centered, fitting inside the round screen on gabbro.
 - Tiles with a small gap between them; empty field not drawn.
 - Unselected tile: fill `GColorWhite`. Selected tile: fill `GColorLightGray` (#AAAAAA).
-  Tile border and number: `GColorBlack`, system font.
+  Tile border and number: `GColorBlack`. Number font: `FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM`
+  (digits only; larger Leco sizes overflow the tiles on gabbro).
 - Color names: https://developer.repebble.com/docs/c/Graphics/Graphics_Types/Color_Definitions/
 
 ## Architecture
 - Puzzle logic lives in its own dedicated file pair (`src/c/puzzle.c` / `puzzle.h`), free of any
   Pebble includes so it can be tested on the host with plain `gcc`.
-  - Puzzle generation currently returns only the solved end position (1..15, then empty).
+  - The board size is a runtime value, never a compile-time constant (3, 4 or 5; the app starts
+    with 4, and calling `puzzle_generate()` again changes it while running). `PUZZLE_MAX_SIZE` is
+    only the array capacity. `Puzzle` stores
+    `size`, `tile_on[]` has capacity `PUZZLE_MAX_SIZE` x `PUZZLE_MAX_SIZE` (no malloc), and
+    `puzzle_generate(Puzzle *p, uint8_t size)` creates the board. The empty field holds `NO_TILE`.
+  - Functions modify the `Puzzle` in place through a pointer (`puzzle_select_next`,
+    `puzzle_move_selected`). `selected` and `empty` are field indices (0..n_fields-1, row-major).
+    `prv_neighbor()` returns `OFF_THE_BOARD` (-1) when there is no field in a direction.
+  - Puzzle generation currently returns only the solved end position (tiles 1.., then empty).
     Any future shuffling must keep the puzzle solvable (e.g. random legal moves from solved).
 - UI / input / drawing lives separately (`src/c/main.c`).
 - Layout must be computed from layer bounds at runtime (emery is rectangular, gabbro is round).

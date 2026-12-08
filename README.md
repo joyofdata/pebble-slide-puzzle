@@ -27,11 +27,13 @@ pebble install --phone <ip>           # install to a paired phone
 ## Project layout
 
 ```
-src/c/           C source for the watchapp
+src/c/main.c     Window, drawing and button handling (Pebble-specific)
+src/c/puzzle.c/h Puzzle logic (plain C, no Pebble includes)
 resources/       Images, fonts, and other bundled resources
 package.json     Project metadata (UUID, platforms, resources, message keys)
 wscript          Build rules (usually no need to edit)
 .clang-format    Code style (Microsoft), run via: uvx clang-format -i <file>
+.claude/         Claude Code hook: auto-formats C files after edits
 ```
 
 ## Documentation

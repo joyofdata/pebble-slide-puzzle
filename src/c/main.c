@@ -1,55 +1,107 @@
+#include "puzzle.h"
 #include <pebble.h>
 
-static Window *s_window;
-static TextLayer *s_text_layer;
+#define MARGIN 4 // space between board and screen edge (rectangular screens)
+#define GAP 2    // space between tiles
 
-static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
+static Window *s_window;
+static Layer *s_board_layer;
+static Puzzle s_puzzle;
+
+static void prv_board_update_proc(Layer *layer, GContext *ctx)
 {
-    text_layer_set_text(s_text_layer, "Select");
+    GRect bounds = layer_get_bounds(layer);
+    int w = bounds.size.w;
+    int h = bounds.size.h;
+
+    // Largest square that fits. On round screens that is the square inscribed in the circle: its
+    // diagonal is the diameter w, so its side is w * cos(45°). cos_lookup() returns the cosine
+    // scaled by TRIG_MAX_RATIO, hence the division.
+    int side = PBL_IF_ROUND_ELSE(w * cos_lookup(DEG_TO_TRIGANGLE(45)) / TRIG_MAX_RATIO, (w < h ? w : h) - 2 * MARGIN);
+    int n = s_puzzle.size;
+    int n_fields = n * n;
+    int tile = (side - (n - 1) * GAP) / n;
+    side = n * tile + (n - 1) * GAP; // remove rounding leftovers
+    int x0 = (w - side) / 2;
+    int y0 = (h - side) / 2;
+
+    GFont font = fonts_get_system_font(FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM); // digits only
+    graphics_context_set_stroke_color(ctx, GColorBlack);
+    graphics_context_set_text_color(ctx, GColorBlack);
+
+    for (int i = 0; i < n_fields; i++)
+    {
+        if (s_puzzle.tile_on[i] == NO_TILE)
+        {
+            continue;
+        }
+
+        int row = i / n;
+        int col = i % n;
+        GRect rect = GRect(x0 + col * (tile + GAP), y0 + row * (tile + GAP), tile, tile);
+
+        graphics_context_set_fill_color(ctx, i == s_puzzle.selected ? GColorLightGray : GColorWhite);
+        graphics_fill_rect(ctx, rect, 0, GCornerNone);
+        graphics_draw_rect(ctx, rect);
+
+        char text[4]; // any uint8_t value (max "255") + terminating '\0'
+        snprintf(text, sizeof(text), "%d", s_puzzle.tile_on[i]);
+
+        // Center the number vertically: measure its height, then place a text box of that height.
+        GSize size = graphics_text_layout_get_content_size(
+            text, font, rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter
+        );
+        GRect text_rect = GRect(rect.origin.x, rect.origin.y + (tile - size.h) / 2, tile, size.h);
+        graphics_draw_text(ctx, text, font, text_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    }
 }
 
 static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    text_layer_set_text(s_text_layer, "Up");
+    puzzle_select_next(&s_puzzle);
+    layer_mark_dirty(s_board_layer);
 }
 
-static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
+static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    text_layer_set_text(s_text_layer, "Down");
+    puzzle_move_selected(&s_puzzle);
+    layer_mark_dirty(s_board_layer);
 }
 
 static void prv_click_config_provider(void *context)
 {
-    window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click_handler);
     window_single_click_subscribe(BUTTON_ID_UP, prv_up_click_handler);
-    window_single_click_subscribe(BUTTON_ID_DOWN, prv_down_click_handler);
+    window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click_handler);
 }
 
 static void prv_window_load(Window *window)
 {
     Layer *window_layer = window_get_root_layer(window);
-    GRect bounds = layer_get_bounds(window_layer);
-
-    // Laid out from the bounds: the app runs on displays of every size.
-    s_text_layer = text_layer_create(GRect(0, bounds.size.h / 2 - 12, bounds.size.w, 20));
-    text_layer_set_text(s_text_layer, "Press a button");
-    text_layer_set_text_alignment(s_text_layer, GTextAlignmentCenter);
-    layer_add_child(window_layer, text_layer_get_layer(s_text_layer));
+    s_board_layer = layer_create(layer_get_bounds(window_layer));
+    layer_set_update_proc(s_board_layer, prv_board_update_proc);
+    layer_add_child(window_layer, s_board_layer);
 }
 
 static void prv_window_unload(Window *window)
 {
-    text_layer_destroy(s_text_layer);
+    layer_destroy(s_board_layer);
 }
 
 static void prv_init(void)
 {
+    // Start with the classic 15 puzzle. The size is a runtime value: calling puzzle_generate()
+    // again with another size (3..PUZZLE_MAX_SIZE) changes the board while the app runs.
+    uint8_t board_size = 4;
+    puzzle_generate(&s_puzzle, board_size);
+
     s_window = window_create();
+    window_set_background_color(s_window, GColorWhite);
     window_set_click_config_provider(s_window, prv_click_config_provider);
-    window_set_window_handlers(s_window, (WindowHandlers){
-                                             .load = prv_window_load,
-                                             .unload = prv_window_unload,
-                                         });
+    WindowHandlers handlers = {
+        .load = prv_window_load,
+        .unload = prv_window_unload,
+    };
+    window_set_window_handlers(s_window, handlers);
     const bool animated = true;
     window_stack_push(s_window, animated);
 }
@@ -62,9 +114,6 @@ static void prv_deinit(void)
 int main(void)
 {
     prv_init();
-
-    APP_LOG(APP_LOG_LEVEL_DEBUG, "Done initializing, pushed window: %p", s_window);
-
     app_event_loop();
     prv_deinit();
 }
