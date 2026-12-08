@@ -23,8 +23,14 @@ Set in `targetPlatforms` in `package.json`.
 pebble build                          # build for emery and gabbro
 pebble install --emulator emery       # install on the emery emulator
 pebble install --emulator gabbro      # install on the gabbro emulator
-pebble install --phone <ip>           # install to a paired phone
+pebble install --cloudpebble          # install on your watch via the Pebble phone app
+pebble install --phone <ip>           # same, over the local network (LAN connection)
 ```
+
+Run these from the project folder (`pebble install` looks for `build/<folder name>.pbw`). To install on a
+real watch: sign in to the Pebble app, enable **Dev Connection** in the Devices tab (three-dot menu of
+your watch), and run `pebble login` once on the computer. Details:
+<https://developer.repebble.com/guides/tools-and-resources/developer-connection/>
 
 Host tests for the puzzle logic (no Pebble SDK needed):
 

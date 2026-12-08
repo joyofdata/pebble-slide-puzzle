@@ -42,6 +42,10 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   instead of `707 / 1000`) or give it a name, and explain it in a comment.
 
 ## Build
+- Run `pebble` commands from the project root. Install on a real watch with
+  `pebble install --cloudpebble` (needs `pebble login` and Dev Connection enabled in the Pebble
+  phone app; see the skill `pebble-c-dev`, `references/deploy-emulator.md`). The emulator cannot
+  test touch.
 - Ignore the linker warning "LOAD segment with RWX permissions": it comes from the SDK's
   `pebble_app.ld.template` (single `APP (rwx)` region) and is harmless on Pebble. Don't suppress it.
 
