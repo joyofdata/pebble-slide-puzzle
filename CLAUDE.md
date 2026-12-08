@@ -77,10 +77,11 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - At any time 2, 3 or 4 tiles are movable, each in exactly one direction (towards the empty field).
 
 ## Input (buttons)
-- Up: move the visible selection clockwise (N → E → S → W, around the empty field) to the next
-  movable tile.
+- Up, long press (`RESHUFFLE_HOLD_MS` = 1000 ms): start a new game (same size, freshly shuffled).
+  Fires as soon as the button has been held that long. A short press does nothing.
 - Select: move the selected tile into the empty field. The moved tile stays selected.
-- Down: unused (reserved for future iterations).
+- Down: move the visible selection clockwise (N → E → S → W, around the empty field) to the next
+  movable tile.
 - Back: system default (exits the app).
 - Initial selection: check up, right, down, left of the empty field (same N → E → S → W order);
   the first tile that exists on the board is pre-selected.
@@ -104,7 +105,15 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   - Functions modify the `Puzzle` in place through a pointer (`puzzle_select_next`,
     `puzzle_move_selected`). `selected` and `empty` are field indices (0..n_fields-1, row-major).
     `prv_neighbor()` returns `OFF_THE_BOARD` (-1) when there is no field in a direction.
-  - Puzzle generation currently returns only the solved end position (tiles 1.., then empty).
-    Any future shuffling must keep the puzzle solvable (e.g. random legal moves from solved).
+  - `puzzle_generate()` creates the sorted board (tiles 1.., then empty). `puzzle_shuffle(p, n_moves)`
+    then makes n random legal moves (default `DEFAULT_N_SHUFFLE_MOVES` = 1000), never undoing the
+    move right before (undoing two moves back is allowed). Legal moves keep the board solvable, so no
+    solvability check is needed. The app shuffles right at startup, in `prv_init()`.
+  - Randomness: `puzzle.c` uses standard `rand()`. `main.c` seeds it exactly once per launch with
+    `srand(seconds * 1000 + milliseconds)` from `time_ms()`; never seed with seconds only or a fixed
+    value in the app, or shuffles repeat.
+- Host tests: `tests/test_puzzle.c` (plain C, asserts, fixed seed). Run from the project root:
+  `gcc -Wall -Wextra -Werror -I src/c src/c/puzzle.c tests/test_puzzle.c -o build/test_puzzle && build/test_puzzle`.
+  Keep tests simple; run them after every change to `puzzle.c`.
 - UI / input / drawing lives separately (`src/c/main.c`).
 - Layout must be computed from layer bounds at runtime (emery is rectangular, gabbro is round).

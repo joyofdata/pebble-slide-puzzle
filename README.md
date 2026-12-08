@@ -1,6 +1,7 @@
 # pebble-slide-puzzle
 
 The classic slide puzzle (15 puzzle) as a Pebble watchapp, written in C using the Pebble SDK.
+Every game starts with a freshly shuffled, always solvable board.
 
 ## Target platforms
 
@@ -11,8 +12,9 @@ Set in `targetPlatforms` in `package.json`.
 
 ## Controls
 
-- **Up**: select the next movable tile, clockwise around the empty field
+- **Up (hold 1 s)**: new game, freshly shuffled
 - **Select**: move the selected tile into the empty field
+- **Down**: select the next movable tile, clockwise around the empty field
 - **Back**: exit
 
 ## Building & running
@@ -24,11 +26,18 @@ pebble install --emulator gabbro      # install on the gabbro emulator
 pebble install --phone <ip>           # install to a paired phone
 ```
 
+Host tests for the puzzle logic (no Pebble SDK needed):
+
+```sh
+gcc -Wall -Wextra -Werror -I src/c src/c/puzzle.c tests/test_puzzle.c -o build/test_puzzle && build/test_puzzle
+```
+
 ## Project layout
 
 ```
 src/c/main.c     Window, drawing and button handling (Pebble-specific)
 src/c/puzzle.c/h Puzzle logic (plain C, no Pebble includes)
+tests/           Host tests for the puzzle logic (plain C)
 resources/       Images, fonts, and other bundled resources
 package.json     Project metadata (UUID, platforms, resources, message keys)
 wscript          Build rules (usually no need to edit)

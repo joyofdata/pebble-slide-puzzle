@@ -6,6 +6,9 @@
 #define PUZZLE_MAX_SIZE 5 // capacity of the tile_on array (largest supported board is 5x5)
 #define NO_TILE 0         // value of tile_on[] at the empty field: there is no tile on it
 
+// Default for puzzle_shuffle(). C has no default arguments, so callers pass this explicitly.
+#define DEFAULT_N_SHUFFLE_MOVES 1000
+
 // The board has n_fields = size * size fields, indexed 0..n_fields-1 row-major (0 = top left).
 typedef struct
 {
@@ -24,3 +27,9 @@ void puzzle_select_next(Puzzle *p);
 
 // Moves the selected tile into the empty field. The moved tile stays selected.
 void puzzle_move_selected(Puzzle *p);
+
+// Shuffles the board by making n_moves random legal tile moves, then applies the initial selection.
+// A move never undoes the move right before it. Legal moves never make a board unsolvable, so a
+// board shuffled from the sorted board (see puzzle_generate()) is always solvable.
+// Uses rand(): the app must seed it once per launch with srand() before the first shuffle.
+void puzzle_shuffle(Puzzle *p, int n_moves);
