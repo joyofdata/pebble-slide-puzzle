@@ -5,3 +5,5 @@ build/
 compile_commands.json
 # local editor settings (machine-specific paths)
 .vscode/
+# Claude Code project settings (local only)
+.claude/

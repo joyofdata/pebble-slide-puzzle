@@ -33,7 +33,6 @@ resources/       Images, fonts, and other bundled resources
 package.json     Project metadata (UUID, platforms, resources, message keys)
 wscript          Build rules (usually no need to edit)
 .clang-format    Code style (Microsoft), run via: uvx clang-format -i <file>
-.claude/         Claude Code hook: auto-formats C files after edits
 ```
 
 ## Documentation

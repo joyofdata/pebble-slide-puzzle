@@ -26,8 +26,8 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   other versions may differ).
 - Prefer a named local over an inline compound literal in calls (e.g. `WindowHandlers handlers = {...};`).
 - clang-format runs via uvx: `uvx clang-format -i <file>` (format), `uvx clang-format --dry-run --Werror <file>` (check).
-- A project hook (`.claude/settings.json`, PostToolUse on Write|Edit) runs clang-format automatically
-  after Claude edits a `.c` or `.h` file. Run it manually only for files edited outside Claude.
+- A local project hook (`.claude/settings.json`, PostToolUse on Write|Edit; not versioned) runs
+  clang-format automatically after Claude edits a `.c` or `.h` file. Run it manually only for files edited outside Claude.
 - `uvx clang-format` is expected to work. The hook reports any failure (exit 2, stderr to Claude):
   then stop and fix the cause (e.g. missing `jq`/`uvx`), never bypass the hook or skip formatting.
 
@@ -39,11 +39,12 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   `pebble_app.ld.template` (single `APP (rwx)` region) and is harmless on Pebble. Don't suppress it.
 
 ## Git
-- Default branch: `master`.
+- Default branch: `master`. Remote `origin`: `git@github.com:joyofdata/pebble-slide-puzzle.git`
+  (SSH; the `gh` CLI is not installed). Push only when asked.
 - Never commit unless explicitly asked; the user commits manually after reviewing the diff.
 - Watch `git status`; point out uncommitted or stray changes and suggest logical commit points.
 - No build artifacts or machine-specific files in git: keep `.gitignore` up to date (`build/`,
-  `.lock-waf*`, `compile_commands.json`, `.vscode/`).
+  `.lock-waf*`, `compile_commands.json`, `.vscode/`). `.claude/` is never versioned.
 
 ## Development approach
 - Develop iteratively. Keep every iteration minimal and simple so the user (new to C and Pebble) can
