@@ -2,8 +2,9 @@
 #include "puzzle.h"
 #include <pebble.h>
 
-#define MARGIN 4 // space between board and screen edge (rectangular screens)
-#define GAP 2    // space between tiles
+#define MARGIN 4               // space between board and screen edge (rectangular screens)
+#define GAP 2                  // space between tiles
+#define RESHUFFLE_HOLD_MS 1000 // hold Up this long to reshuffle
 
 static Window *s_window;
 static Layer *s_board_layer;
@@ -57,9 +58,16 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
     }
 }
 
-static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
+// Starts a new game: a sorted board of the given size, then shuffled.
+static void prv_start_new_game(uint8_t size)
 {
-    puzzle_select_next(&s_puzzle);
+    puzzle_generate(&s_puzzle, size);
+    puzzle_shuffle(&s_puzzle, DEFAULT_N_SHUFFLE_MOVES);
+}
+
+static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *context)
+{
+    prv_start_new_game(s_puzzle.size);
     layer_mark_dirty(s_board_layer);
 }
 
@@ -69,10 +77,18 @@ static void prv_select_click_handler(ClickRecognizerRef recognizer, void *contex
     layer_mark_dirty(s_board_layer);
 }
 
+static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
+{
+    puzzle_select_next(&s_puzzle);
+    layer_mark_dirty(s_board_layer);
+}
+
 static void prv_click_config_provider(void *context)
 {
-    window_single_click_subscribe(BUTTON_ID_UP, prv_up_click_handler);
+    // Up: reshuffle as soon as the button has been held for RESHUFFLE_HOLD_MS (no release handler).
+    window_long_click_subscribe(BUTTON_ID_UP, RESHUFFLE_HOLD_MS, prv_up_long_click_handler, NULL);
     window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click_handler);
+    window_single_click_subscribe(BUTTON_ID_DOWN, prv_down_click_handler);
 }
 
 static void prv_window_load(Window *window)
@@ -90,10 +106,18 @@ static void prv_window_unload(Window *window)
 
 static void prv_init(void)
 {
-    // Start with the classic 15 puzzle. The size is a runtime value: calling puzzle_generate()
-    // again with another size (3..PUZZLE_MAX_SIZE) changes the board while the app runs.
+    // Seed rand() once per launch with the current time in milliseconds, so every launch shuffles
+    // differently (seconds alone would repeat the shuffle when the app is opened twice in a second).
+    // Later reshuffles continue the same random sequence, so they never repeat either.
+    time_t seconds;
+    uint16_t milliseconds;
+    time_ms(&seconds, &milliseconds);
+    srand((unsigned int)seconds * 1000u + milliseconds);
+
+    // Start with the classic 15 puzzle. The size is a runtime value: starting a new game with
+    // another size (3..PUZZLE_MAX_SIZE) changes the board while the app runs.
     uint8_t board_size = 4;
-    puzzle_generate(&s_puzzle, board_size);
+    prv_start_new_game(board_size);
 
     s_window = window_create();
     window_set_background_color(s_window, GColorWhite);

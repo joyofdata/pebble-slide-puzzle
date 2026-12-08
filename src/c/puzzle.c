@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "puzzle.h"
+#include <stdlib.h>
 
 // The 4 directions around the empty field, in clockwise order.
 enum
@@ -85,4 +86,34 @@ void puzzle_move_selected(Puzzle *p)
     uint8_t old_empty = p->empty;
     p->empty = p->selected;
     p->selected = old_empty;
+}
+
+void puzzle_shuffle(Puzzle *p, int n_moves)
+{
+    // Field the empty field came from in the previous move. Moving that tile back would undo the
+    // previous move, so it is excluded. OFF_THE_BOARD before the first move: nothing to exclude.
+    int previous_empty = OFF_THE_BOARD;
+
+    for (int move = 0; move < n_moves; move++)
+    {
+        // Collect the movable tiles: the fields next to the empty field (2, 3 or 4 of them),
+        // without the one that would undo the previous move. At least one always remains.
+        int neighbors[4];
+        int n_neighbors = 0;
+        for (int dir = DIR_UP; dir <= DIR_LEFT; dir++)
+        {
+            int neighbor = prv_neighbor(p, p->empty, dir);
+            if (neighbor != OFF_THE_BOARD && neighbor != previous_empty)
+            {
+                neighbors[n_neighbors++] = neighbor;
+            }
+        }
+        previous_empty = p->empty;
+
+        // Move one of them, chosen at random, into the empty field.
+        p->selected = neighbors[rand() % n_neighbors];
+        puzzle_move_selected(p);
+    }
+
+    prv_select_from(p, DIR_UP);
 }
