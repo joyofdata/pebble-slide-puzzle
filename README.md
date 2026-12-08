@@ -38,3 +38,8 @@ wscript          Build rules (usually no need to edit)
 ## Documentation
 
 Full SDK docs, tutorials, and API reference: <https://developer.repebble.com>
+
+## License
+
+Licensed under the GNU General Public License, version 3 or (at your option) any later version
+(`GPL-3.0-or-later`). See [LICENSE](LICENSE).

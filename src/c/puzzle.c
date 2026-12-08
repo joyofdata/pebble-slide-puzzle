@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #include "puzzle.h"
 
 // The 4 directions around the empty field, in clockwise order.

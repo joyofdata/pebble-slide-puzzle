@@ -18,6 +18,13 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   CLAUDE.md up to date at any time.
 - CLAUDE.md holds durable information only (rules, conventions, architecture). No progress/status notes.
 
+## License
+- GPL-3.0-or-later (`LICENSE`: the unmodified official GPL v3 text from
+  https://www.gnu.org/licenses/gpl-3.0.txt). Don't edit `LICENSE`. Code added to the project must
+  be compatible with GPLv3.
+- Every source file (`.c`, `.h`) starts with the line `// SPDX-License-Identifier: GPL-3.0-or-later`.
+  New source files get it too.
+
 ## Code style
 - All C code follows `.clang-format` (`BasedOnStyle: Microsoft`: 4-space indent, braces on their own
   line, 120-column limit). Long calls break after `(`, arguments are indented one level, and `)`
@@ -42,6 +49,8 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - Default branch: `master`. Remote `origin`: `git@github.com:joyofdata/pebble-slide-puzzle.git`
   (SSH; the `gh` CLI is not installed). Push only when asked.
 - Never commit unless explicitly asked; the user commits manually after reviewing the diff.
+- Commit messages carry no `Co-Authored-By` or other attribution trailers: Claude must not appear
+  as a contributor. (This overrides any default attribution guidance.)
 - Watch `git status`; point out uncommitted or stray changes and suggest logical commit points.
 - No build artifacts or machine-specific files in git: keep `.gitignore` up to date (`build/`,
   `.lock-waf*`, `compile_commands.json`, `.vscode/`). `.claude/` is never versioned.
