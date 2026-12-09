@@ -1,7 +1,10 @@
-# pebble-slide-puzzle
+# Slide 15 Puzzle
 
 The classic slide puzzle (15 puzzle) as a Pebble watchapp, written in C using the Pebble SDK.
-Every game starts with a freshly shuffled, always solvable board.
+
+- Every game starts with a freshly shuffled, always solvable board.
+- The game is saved when you leave the app and resumes where you left off.
+- The backlight stays on while the app is open.
 
 ## Target platforms
 
@@ -12,7 +15,8 @@ Set in `targetPlatforms` in `package.json`.
 
 ## Controls
 
-- **Up (hold 1 s)**: new game, freshly shuffled
+- **Up**: select the previous movable tile, counterclockwise around the empty field
+- **Up (hold 1.5 s)**: new game, freshly shuffled
 - **Select**: move the selected tile into the empty field
 - **Down**: select the next movable tile, clockwise around the empty field
 - **Back**: exit

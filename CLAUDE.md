@@ -1,6 +1,7 @@
 # Pebble Slide Puzzle
 
-Game app for Pebble watches: the classic slide puzzle (15 puzzle).
+Game app for Pebble watches: the classic slide puzzle (15 puzzle). Shown as "Slide 15 Puzzle" in the
+watch's app list (`package.json` `pebble.displayName`).
 
 ## Targets
 - Pebble Time 2 (`emery`)
@@ -31,6 +32,11 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   goes on its own line (`AlignAfterOpenBracket: false`, `BreakAfterOpenBracketFunction` and
   `BreakBeforeCloseBracketFunction: true`; option names verified with clang-format 23.1.5,
   other versions may differ).
+- Function names say what the function does or returns, even if long (e.g.
+  `puzzle_move_selected_tile`, `prv_row_col_is_on_board`). Public functions start with the module
+  name (`puzzle_`), private (`static`) ones with `prv_`.
+- In a `.c` file, public functions come first (in the order of the header), private functions below.
+  The private functions are declared with prototypes at the top of the file.
 - Prefer a named local over an inline compound literal in calls (e.g. `WindowHandlers handlers = {...};`).
 - clang-format runs via uvx: `uvx clang-format -i <file>` (format), `uvx clang-format --dry-run --Werror <file>` (check).
 - A local project hook (`.claude/settings.json`, PostToolUse on Write|Edit; not versioned) runs
@@ -72,6 +78,7 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - The puzzle consists of fields. Every field holds a tile, except one empty field, which holds no
   tile (`NO_TILE`). The board is the array `tile_on`, a map field index → tile, named after the
   relation so lookups read as a sentence: `tile_on[i]` is the tile on field `i`, or `NO_TILE`.
+- **Directions** around a field: up, right, down, left (not N/E/S/W or other synonyms).
 - Naming convention: `xs` is a collection of elements denoted `x` in code, and `n_xs` is its size
   (`fields` / `field` / `n_fields`).
 
@@ -81,14 +88,16 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - At any time 2, 3 or 4 tiles are movable, each in exactly one direction (towards the empty field).
 
 ## Input (buttons)
-- Up, long press (`RESHUFFLE_HOLD_MS` = 1000 ms): start a new game (same size, freshly shuffled).
-  Fires as soon as the button has been held that long. A short press does nothing.
+- Up, short press: move the visible selection counterclockwise (up → left → down → right, around
+  the empty field) to the next movable tile. Fires on release (Up also has a long click).
+- Up, long press (`RESHUFFLE_HOLD_MS` = 1500 ms): start a new game (same size, freshly shuffled).
+  Fires as soon as the button has been held that long.
 - Select: move the selected tile into the empty field. The moved tile stays selected.
-- Down: move the visible selection clockwise (N → E → S → W, around the empty field) to the next
-  movable tile.
+- Down: move the visible selection clockwise (up → right → down → left, around the empty field) to
+  the next movable tile.
 - Back: system default (exits the app).
-- Initial selection: check up, right, down, left of the empty field (same N → E → S → W order);
-  the first tile that exists on the board is pre-selected.
+- Initial selection: on the sorted board (`puzzle_generate_sorted()`), the tile above the empty field.
+  After shuffling, the tile moved last stays selected (it is always next to the empty field).
 
 ## Board visualization
 - Square board, as large as possible, centered, fitting inside the round screen on gabbro.
@@ -102,14 +111,16 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
 - Puzzle logic lives in its own dedicated file pair (`src/c/puzzle.c` / `puzzle.h`), free of any
   Pebble includes so it can be tested on the host with plain `gcc`.
   - The board size is a runtime value, never a compile-time constant (3, 4 or 5; the app starts
-    with 4, and calling `puzzle_generate()` again changes it while running). `PUZZLE_MAX_SIZE` is
+    with 4, and calling `puzzle_generate_sorted()` again changes it while running). `PUZZLE_MAX_SIZE` is
     only the array capacity. `Puzzle` stores
     `size`, `tile_on[]` has capacity `PUZZLE_MAX_SIZE` x `PUZZLE_MAX_SIZE` (no malloc), and
-    `puzzle_generate(Puzzle *p, uint8_t size)` creates the board. The empty field holds `NO_TILE`.
-  - Functions modify the `Puzzle` in place through a pointer (`puzzle_select_next`,
-    `puzzle_move_selected`). `selected` and `empty` are field indices (0..n_fields-1, row-major).
-    `prv_neighbor()` returns `OFF_THE_BOARD` (-1) when there is no field in a direction.
-  - `puzzle_generate()` creates the sorted board (tiles 1.., then empty). `puzzle_shuffle(p, n_moves)`
+    `puzzle_generate_sorted(Puzzle *p, uint8_t size)` creates the board. The empty field holds `NO_TILE`.
+  - Functions modify the `Puzzle` in place through a pointer (`puzzle_select_next_tile_in_direction`,
+    `puzzle_move_selected_tile`). `selected` and `empty` are field indices (0..n_fields-1, row-major).
+    `prv_index_of_neighbor_at_direction()` returns `OFF_THE_BOARD` (-1) when there is no field in a direction.
+  - Convert between a field index and its 0-based (row, col) only with `puzzle_field_to_row_col()`
+    and `puzzle_row_col_to_field()` (`RowCol` struct), never with inline `/` and `%`.
+  - `puzzle_generate_sorted()` creates the sorted board (tiles 1.., then empty). `puzzle_shuffle(p, n_moves)`
     then makes n random legal moves (default `DEFAULT_N_SHUFFLE_MOVES` = 1000), never undoing the
     move right before (undoing two moves back is allowed). Legal moves keep the board solvable, so no
     solvability check is needed. The app shuffles right at startup, in `prv_init()`.
@@ -120,4 +131,11 @@ Game app for Pebble watches: the classic slide puzzle (15 puzzle).
   `gcc -Wall -Wextra -Werror -I src/c src/c/puzzle.c tests/test_puzzle.c -o build/test_puzzle && build/test_puzzle`.
   Keep tests simple; run them after every change to `puzzle.c`.
 - UI / input / drawing lives separately (`src/c/main.c`).
+- Persistence: `main.c` saves the `Puzzle` struct on exit (`prv_deinit()`, `persist_write_data`) and
+  restores it on launch; it starts a new game if nothing is stored, the stored `STORAGE_VERSION`
+  differs, or the stored size differs from `sizeof(Puzzle)`. No content validation of restored data:
+  corrupted storage would be a Pebble OS bug, not ours to handle. Increase `STORAGE_VERSION` whenever
+  the `Puzzle` struct layout changes.
+- Backlight: `light_enable(true)` in `prv_init()` keeps it on while the app is open;
+  `light_enable(false)` in `prv_deinit()` returns it to automatic control.
 - Layout must be computed from layer bounds at runtime (emery is rectangular, gabbro is round).

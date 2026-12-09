@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "puzzle.h"
+#include <stdbool.h>
 #include <stdlib.h>
 
 // The 4 directions around the empty field, in clockwise order.
@@ -11,45 +12,29 @@ enum
     DIR_LEFT
 };
 
-// Returned by prv_neighbor() when there is no field in the requested direction.
+// Returned by prv_index_of_neighbor_at_direction() when there is no field in the requested direction.
 #define OFF_THE_BOARD -1
 
-// Returns the index of the field next to field `index` in direction `dir`, or OFF_THE_BOARD.
-static int prv_neighbor(const Puzzle *p, int index, int dir)
-{
-    int row = index / p->size;
-    int col = index % p->size;
+// Private helpers, defined below the public functions. C needs a declaration before the first use.
+static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, int dir);
+static bool prv_row_col_is_on_board(const Puzzle *p, RowCol row_col);
 
-    switch (dir)
-    {
-    case DIR_UP:
-        return row > 0 ? index - p->size : OFF_THE_BOARD;
-    case DIR_RIGHT:
-        return col < p->size - 1 ? index + 1 : OFF_THE_BOARD;
-    case DIR_DOWN:
-        return row < p->size - 1 ? index + p->size : OFF_THE_BOARD;
-    case DIR_LEFT:
-        return col > 0 ? index - 1 : OFF_THE_BOARD;
-    }
-    return OFF_THE_BOARD;
+RowCol puzzle_field_to_row_col(const Puzzle *p, int field)
+{
+    // Fields are numbered row by row (row-major), and each row has `size` fields.
+    RowCol row_col = {
+        .row = field / p->size,
+        .col = field % p->size,
+    };
+    return row_col;
 }
 
-// Checks the directions start_dir, start_dir + 1, ... (clockwise) around the empty field and
-// selects the first tile that exists on the board.
-static void prv_select_from(Puzzle *p, int start_dir)
+int puzzle_row_col_to_field(const Puzzle *p, RowCol row_col)
 {
-    for (int i = 0; i < 4; i++)
-    {
-        int neighbor = prv_neighbor(p, p->empty, (start_dir + i) % 4);
-        if (neighbor != OFF_THE_BOARD)
-        {
-            p->selected = neighbor;
-            return;
-        }
-    }
+    return row_col.row * p->size + row_col.col;
 }
 
-void puzzle_generate(Puzzle *p, uint8_t size)
+void puzzle_generate_sorted(Puzzle *p, uint8_t size)
 {
     p->size = size;
     int n_fields = size * size;
@@ -60,23 +45,44 @@ void puzzle_generate(Puzzle *p, uint8_t size)
     p->empty = n_fields - 1;
     p->tile_on[p->empty] = NO_TILE;
 
-    prv_select_from(p, DIR_UP);
+    // Select the tile above the empty field. The empty field is in the bottom right corner, so that
+    // field always exists (on 4x4: field 11 with tile 12).
+    p->selected = p->empty - size;
 }
 
-void puzzle_select_next(Puzzle *p)
+void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation)
 {
-    // Find the direction of the current selection, then continue clockwise from the next one.
-    for (int dir = DIR_UP; dir <= DIR_LEFT; dir++)
+    RowCol empty = puzzle_field_to_row_col(p, p->empty);
+    RowCol selected = puzzle_field_to_row_col(p, p->selected);
+    // Step from the empty field to the selection: one of the two is 0, the other -1 or 1.
+    int row_step = selected.row - empty.row;
+    int col_step = selected.col - empty.col;
+
+    // Turn the step by 90° until it points to a field on the board. Rows grow downwards:
+    // clockwise, up (-1, 0) becomes right (0, 1); counterclockwise, up becomes left (0, -1).
+    // Ends after at most 3 turns: after 4, the step would point to the current selection again.
+    RowCol next;
+    do
     {
-        if (prv_neighbor(p, p->empty, dir) == p->selected)
+        int old_row_step = row_step;
+        if (rotation == CLOCKWISE)
         {
-            prv_select_from(p, (dir + 1) % 4);
-            return;
+            row_step = col_step;
+            col_step = -old_row_step;
         }
-    }
+        else
+        {
+            row_step = -col_step;
+            col_step = old_row_step;
+        }
+        next.row = empty.row + row_step;
+        next.col = empty.col + col_step;
+    } while (!prv_row_col_is_on_board(p, next));
+
+    p->selected = puzzle_row_col_to_field(p, next);
 }
 
-void puzzle_move_selected(Puzzle *p)
+void puzzle_move_selected_tile(Puzzle *p)
 {
     // Move the tile into the empty field.
     p->tile_on[p->empty] = p->tile_on[p->selected];
@@ -102,7 +108,7 @@ void puzzle_shuffle(Puzzle *p, int n_moves)
         int n_neighbors = 0;
         for (int dir = DIR_UP; dir <= DIR_LEFT; dir++)
         {
-            int neighbor = prv_neighbor(p, p->empty, dir);
+            int neighbor = prv_index_of_neighbor_at_direction(p, p->empty, dir);
             if (neighbor != OFF_THE_BOARD && neighbor != previous_empty)
             {
                 neighbors[n_neighbors++] = neighbor;
@@ -112,8 +118,36 @@ void puzzle_shuffle(Puzzle *p, int n_moves)
 
         // Move one of them, chosen at random, into the empty field.
         p->selected = neighbors[rand() % n_neighbors];
-        puzzle_move_selected(p);
+        puzzle_move_selected_tile(p);
     }
+    // No new selection needed: the tile moved last stays selected, and it is next to the empty field.
+}
 
-    prv_select_from(p, DIR_UP);
+// Private helpers
+
+// Returns the index of the field next to field `index` in direction `dir`, or OFF_THE_BOARD.
+static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, int dir)
+{
+    RowCol row_col = puzzle_field_to_row_col(p, index);
+    int row = row_col.row;
+    int col = row_col.col;
+
+    switch (dir)
+    {
+    case DIR_UP:
+        return row > 0 ? index - p->size : OFF_THE_BOARD;
+    case DIR_RIGHT:
+        return col < p->size - 1 ? index + 1 : OFF_THE_BOARD;
+    case DIR_DOWN:
+        return row < p->size - 1 ? index + p->size : OFF_THE_BOARD;
+    case DIR_LEFT:
+        return col > 0 ? index - 1 : OFF_THE_BOARD;
+    }
+    return OFF_THE_BOARD;
+}
+
+// True if (row, col) is a field of the board.
+static bool prv_row_col_is_on_board(const Puzzle *p, RowCol row_col)
+{
+    return row_col.row >= 0 && row_col.row < p->size && row_col.col >= 0 && row_col.col < p->size;
 }
