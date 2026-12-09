@@ -48,7 +48,7 @@ gcc -Wall -Wextra -Werror -I src/c src/c/puzzle.c tests/test_puzzle.c -o build/t
 src/c/main.c     Window, drawing and button handling (Pebble-specific)
 src/c/puzzle.c/h Puzzle logic (plain C, no Pebble includes)
 tests/           Host tests for the puzzle logic (plain C)
-resources/       Images, fonts, and other bundled resources
+resources/       Images, fonts, and other bundled resources (images/menu_icon.png: launcher icon)
 package.json     Project metadata (UUID, platforms, resources, message keys)
 wscript          Build rules (usually no need to edit)
 .clang-format    Code style (Microsoft), run via: uvx clang-format -i <file>
