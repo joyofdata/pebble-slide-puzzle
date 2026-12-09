@@ -2,8 +2,12 @@
 #include "puzzle.h"
 #include <pebble.h>
 
-#define MARGIN 4               // space between board and screen edge (rectangular screens)
-#define GAP 2                  // space between tiles
+#define MARGIN 4 // space between board and screen edge (rectangular screens)
+#define GAP 2    // space between tiles
+
+// The text box of FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM has 8 px more empty space above the digits than
+// below them (measured in the emery and gabbro emulators; the SDK has no glyph metrics API).
+#define DIGITS_EXTRA_SPACE_ABOVE 8
 #define RESHUFFLE_HOLD_MS 1500 // hold Up this long to reshuffle
 
 // Persistent storage keys. STORAGE_VERSION tells which layout the stored data has: increase it
@@ -54,11 +58,13 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         char text[4]; // any uint8_t value (max "255") + terminating '\0'
         snprintf(text, sizeof(text), "%d", s_puzzle.tile_on[i]);
 
-        // Center the number vertically: measure its height, then place a text box of that height.
+        // Center the number vertically: measure the height of its text box, center the box, then move it
+        // up by half the extra space the font leaves above the digits.
         GSize size = graphics_text_layout_get_content_size(
             text, font, rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter
         );
-        GRect text_rect = GRect(rect.origin.x, rect.origin.y + (tile - size.h) / 2, tile, size.h);
+        int text_y = rect.origin.y + (tile - size.h) / 2 - DIGITS_EXTRA_SPACE_ABOVE / 2;
+        GRect text_rect = GRect(rect.origin.x, text_y, tile, size.h);
         graphics_draw_text(ctx, text, font, text_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
     }
 }
