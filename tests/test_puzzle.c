@@ -141,6 +141,63 @@ static void test_shuffle_never_undoes(int size)
     }
 }
 
+// Empty field in the bottom right corner: only DIR_DOWN (tile above) and DIR_RIGHT (tile on the left)
+// have a tile to move. The other two directions return false and change nothing.
+static void test_move_tile_in_direction(int size)
+{
+    Puzzle sorted;
+    puzzle_generate_sorted(&sorted, size);
+    int n_fields = size * size;
+    int old_empty = n_fields - 1;
+
+    Puzzle p = sorted;
+    assert(puzzle_move_tile_in_direction(&p, DIR_DOWN));
+    int above = old_empty - size;
+    assert(p.tile_on[old_empty] == above + 1); // the tile above moved down ...
+    assert(p.tile_on[above] == NO_TILE);
+    assert(p.empty == above);
+    assert(p.selected == old_empty); // ... and is the selected tile
+    assert(prv_is_valid(&p));
+
+    p = sorted;
+    assert(puzzle_move_tile_in_direction(&p, DIR_RIGHT));
+    int left = old_empty - 1;
+    assert(p.tile_on[old_empty] == left + 1);
+    assert(p.empty == left);
+    assert(p.selected == old_empty);
+    assert(prv_is_valid(&p));
+
+    p = sorted;
+    assert(!puzzle_move_tile_in_direction(&p, DIR_UP));
+    assert(memcmp(&p, &sorted, sizeof(Puzzle)) == 0);
+    assert(!puzzle_move_tile_in_direction(&p, DIR_LEFT));
+    assert(memcmp(&p, &sorted, sizeof(Puzzle)) == 0);
+}
+
+// Empty field at (0, 3), the top right corner of a 4x4 board: swipes left and down have no tile.
+static void test_move_tile_in_direction_top_right_corner(void)
+{
+    Puzzle p;
+    puzzle_generate_sorted(&p, 4);
+    for (int i = 0; i < 3; i++)
+    {
+        assert(puzzle_move_tile_in_direction(&p, DIR_DOWN)); // empty field moves up: (3,3) -> (0,3)
+    }
+    RowCol empty = puzzle_field_to_row_col(&p, p.empty);
+    assert(empty.row == 0 && empty.col == 3);
+
+    Puzzle before = p;
+    assert(!puzzle_move_tile_in_direction(&p, DIR_LEFT));
+    assert(!puzzle_move_tile_in_direction(&p, DIR_DOWN));
+    assert(memcmp(&p, &before, sizeof(Puzzle)) == 0);
+
+    assert(puzzle_move_tile_in_direction(&p, DIR_UP)); // the tile below moves up
+    assert(prv_is_valid(&p));
+    p = before;
+    assert(puzzle_move_tile_in_direction(&p, DIR_RIGHT)); // the tile on the left moves right
+    assert(prv_is_valid(&p));
+}
+
 // Empty field in the middle of a 3x3 board: all 4 directions have a tile, so the order is visible.
 // Clockwise from up: right, down, left. Counterclockwise from up: left, down, right.
 static void test_select_order(void)
@@ -176,12 +233,14 @@ static void test_select_order(void)
 int main(void)
 {
     test_select_order();
+    test_move_tile_in_direction_top_right_corner();
     srand(1); // fixed seed: test runs are repeatable
     for (int size = PUZZLE_MIN_SIZE; size <= PUZZLE_MAX_SIZE; size++)
     {
         test_row_col(size);
         test_generate(size);
         test_select_and_move(size);
+        test_move_tile_in_direction(size);
         test_boards_are_valid(size);
         test_shuffle_never_undoes(size);
     }
