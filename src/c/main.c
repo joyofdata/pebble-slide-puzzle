@@ -16,9 +16,19 @@
 #define PUZZLE_KEY 1
 #define STORAGE_VERSION 1
 
+// How the player moves tiles. BUTTON_MODE: the selected tile is highlighted and the buttons act on
+// it. GESTURE_MODE (after a swipe moved a tile): no highlight, because the selection does not matter.
+// Not persisted: the app always starts in BUTTON_MODE.
+typedef enum
+{
+    BUTTON_MODE,
+    GESTURE_MODE
+} InputMode;
+
 static Window *s_window;
 static Layer *s_board_layer;
 static Puzzle s_puzzle;
+static InputMode s_input_mode = BUTTON_MODE;
 
 static void prv_board_update_proc(Layer *layer, GContext *ctx)
 {
@@ -51,7 +61,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         RowCol row_col = puzzle_field_to_row_col(&s_puzzle, i);
         GRect rect = GRect(x0 + row_col.col * (tile + GAP), y0 + row_col.row * (tile + GAP), tile, tile);
 
-        graphics_context_set_fill_color(ctx, i == s_puzzle.selected ? GColorLightGray : GColorWhite);
+        bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE;
+        graphics_context_set_fill_color(ctx, is_highlighted ? GColorLightGray : GColorWhite);
         graphics_fill_rect(ctx, rect, 0, GCornerNone);
         graphics_draw_rect(ctx, rect);
 
@@ -78,26 +89,86 @@ static void prv_start_new_game(uint8_t size)
 
 static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    puzzle_select_next_tile_in_direction(&s_puzzle, COUNTERCLOCKWISE);
+    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == GESTURE_MODE)
+    {
+        s_input_mode = BUTTON_MODE;
+    }
+    else
+    {
+        puzzle_select_next_tile_in_direction(&s_puzzle, COUNTERCLOCKWISE);
+    }
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *context)
 {
+    s_input_mode = BUTTON_MODE;
     prv_start_new_game(s_puzzle.size);
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    puzzle_move_selected_tile(&s_puzzle);
+    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == GESTURE_MODE)
+    {
+        s_input_mode = BUTTON_MODE;
+    }
+    else
+    {
+        puzzle_move_selected_tile(&s_puzzle);
+    }
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    puzzle_select_next_tile_in_direction(&s_puzzle, CLOCKWISE);
+    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == GESTURE_MODE)
+    {
+        s_input_mode = BUTTON_MODE;
+    }
+    else
+    {
+        puzzle_select_next_tile_in_direction(&s_puzzle, CLOCKWISE);
+    }
     layer_mark_dirty(s_board_layer);
+}
+
+// A swipe moves the tile that can move in the swiped direction (see puzzle_move_tile_in_direction()).
+// A swipe with no such tile does nothing at all: no move, no mode switch, no feedback.
+static void prv_swipe_handler(const Recognizer *recognizer, RecognizerEvent event)
+{
+    if (event != RecognizerEvent_Completed)
+    {
+        return;
+    }
+
+    Direction dir;
+    switch (swipe_recognizer_get_direction(recognizer))
+    {
+    case SwipeDirection_Up:
+        dir = DIR_UP;
+        break;
+    case SwipeDirection_Right:
+        dir = DIR_RIGHT;
+        break;
+    case SwipeDirection_Down:
+        dir = DIR_DOWN;
+        break;
+    case SwipeDirection_Left:
+        dir = DIR_LEFT;
+        break;
+    default:
+        return;
+    }
+
+    if (puzzle_move_tile_in_direction(&s_puzzle, dir))
+    {
+        s_input_mode = GESTURE_MODE;
+        layer_mark_dirty(s_board_layer);
+    }
 }
 
 static void prv_click_config_provider(void *context)
@@ -117,6 +188,13 @@ static void prv_window_load(Window *window)
     s_board_layer = layer_create(layer_get_bounds(window_layer));
     layer_set_update_proc(s_board_layer, prv_board_update_proc);
     layer_add_child(window_layer, s_board_layer);
+
+    // Swipes in all 4 directions. The window owns the recognizer and destroys it on unload.
+    // The system touch bridge is disabled so that this window receives the touches itself.
+    uint8_t all_directions = SwipeDirection_Up | SwipeDirection_Right | SwipeDirection_Down | SwipeDirection_Left;
+    Recognizer *swipe = swipe_recognizer_create(prv_swipe_handler, NULL, all_directions);
+    window_attach_recognizer(window, swipe);
+    window_set_touch_bridge_disabled(window, true);
 }
 
 static void prv_window_unload(Window *window)
@@ -148,6 +226,11 @@ static void prv_init(void)
 
     // Keep the backlight on while the app is open (released in prv_deinit()).
     light_enable(true);
+
+    // Opt in to the system touch machinery. Third-party apps are opted out by default, and then the
+    // window's swipe recognizer receives no touches at all (tested on the watch). The window itself
+    // disables the touch bridge, so touches are not turned into button clicks.
+    app_touch_navigation_enable(true);
 
     s_window = window_create();
     window_set_background_color(s_window, GColorWhite);

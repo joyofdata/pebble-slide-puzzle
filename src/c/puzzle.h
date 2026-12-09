@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define PUZZLE_MIN_SIZE 3 // smallest supported board is 3x3
@@ -39,6 +40,15 @@ int puzzle_row_col_to_field(const Puzzle *p, RowCol row_col);
 // size must be between PUZZLE_MIN_SIZE and PUZZLE_MAX_SIZE.
 void puzzle_generate_sorted(Puzzle *p, uint8_t size);
 
+// The 4 directions on the board, in clockwise order.
+typedef enum
+{
+    DIR_UP,
+    DIR_RIGHT,
+    DIR_DOWN,
+    DIR_LEFT
+} Direction;
+
 // Turning direction of the selection around the empty field.
 typedef enum
 {
@@ -48,6 +58,11 @@ typedef enum
 
 // Selects the next movable tile around the empty field, turning in the given direction.
 void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation);
+
+// Moves the tile next to the empty field on the side opposite to `dir` one field in direction `dir`,
+// into the empty field (e.g. DIR_DOWN moves the tile above the empty field down). The moved tile
+// becomes the selected tile. Returns false and changes nothing if there is no such tile.
+bool puzzle_move_tile_in_direction(Puzzle *p, Direction dir);
 
 // Moves the selected tile into the empty field. The moved tile stays selected.
 void puzzle_move_selected_tile(Puzzle *p);

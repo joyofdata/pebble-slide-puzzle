@@ -19,6 +19,9 @@ Set in `targetPlatforms` in `package.json`.
 - **Up (hold 1.5 s)**: new game, freshly shuffled
 - **Select**: move the selected tile into the empty field
 - **Down**: select the next movable tile, clockwise around the empty field
+- **Swipe** (touchscreen): the tile that can move in the swiped direction moves into the empty field.
+  A swipe with no such tile does nothing. After a swipe the highlight is hidden until you press
+  Up, Down or Select (that first press only shows the highlight again).
 - **Back**: exit
 
 ## Building & running

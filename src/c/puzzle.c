@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "puzzle.h"
-#include <stdbool.h>
 #include <stdlib.h>
-
-// The 4 directions around the empty field, in clockwise order.
-enum
-{
-    DIR_UP,
-    DIR_RIGHT,
-    DIR_DOWN,
-    DIR_LEFT
-};
 
 // Returned by prv_index_of_neighbor_at_direction() when there is no field in the requested direction.
 #define OFF_THE_BOARD -1
 
 // Private helpers, defined below the public functions. C needs a declaration before the first use.
-static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, int dir);
+static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, Direction dir);
 static bool prv_row_col_is_on_board(const Puzzle *p, RowCol row_col);
 
 RowCol puzzle_field_to_row_col(const Puzzle *p, int field)
@@ -82,6 +72,35 @@ void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation)
     p->selected = puzzle_row_col_to_field(p, next);
 }
 
+bool puzzle_move_tile_in_direction(Puzzle *p, Direction dir)
+{
+    // The tile that can move in direction `dir` is on the opposite side of the empty field.
+    RowCol tile = puzzle_field_to_row_col(p, p->empty);
+    switch (dir)
+    {
+    case DIR_UP:
+        tile.row++;
+        break;
+    case DIR_RIGHT:
+        tile.col--;
+        break;
+    case DIR_DOWN:
+        tile.row--;
+        break;
+    case DIR_LEFT:
+        tile.col++;
+        break;
+    }
+    if (!prv_row_col_is_on_board(p, tile))
+    {
+        return false;
+    }
+
+    p->selected = puzzle_row_col_to_field(p, tile);
+    puzzle_move_selected_tile(p);
+    return true;
+}
+
 void puzzle_move_selected_tile(Puzzle *p)
 {
     // Move the tile into the empty field.
@@ -106,7 +125,7 @@ void puzzle_shuffle(Puzzle *p, int n_moves)
         // without the one that would undo the previous move. At least one always remains.
         int neighbors[4];
         int n_neighbors = 0;
-        for (int dir = DIR_UP; dir <= DIR_LEFT; dir++)
+        for (Direction dir = DIR_UP; dir <= DIR_LEFT; dir++)
         {
             int neighbor = prv_index_of_neighbor_at_direction(p, p->empty, dir);
             if (neighbor != OFF_THE_BOARD && neighbor != previous_empty)
@@ -126,7 +145,7 @@ void puzzle_shuffle(Puzzle *p, int n_moves)
 // Private helpers
 
 // Returns the index of the field next to field `index` in direction `dir`, or OFF_THE_BOARD.
-static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, int dir)
+static int prv_index_of_neighbor_at_direction(const Puzzle *p, int index, Direction dir)
 {
     RowCol row_col = puzzle_field_to_row_col(p, index);
     int row = row_col.row;
