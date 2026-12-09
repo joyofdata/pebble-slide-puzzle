@@ -4,7 +4,13 @@
 
 #define MARGIN 4               // space between board and screen edge (rectangular screens)
 #define GAP 2                  // space between tiles
-#define RESHUFFLE_HOLD_MS 1000 // hold Up this long to reshuffle
+#define RESHUFFLE_HOLD_MS 1500 // hold Up this long to reshuffle
+
+// Persistent storage keys. STORAGE_VERSION tells which layout the stored data has: increase it
+// whenever the Puzzle struct changes, so data written by an older app version is discarded.
+#define STORAGE_VERSION_KEY 0
+#define PUZZLE_KEY 1
+#define STORAGE_VERSION 1
 
 static Window *s_window;
 static Layer *s_board_layer;
@@ -38,9 +44,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
             continue;
         }
 
-        int row = i / n;
-        int col = i % n;
-        GRect rect = GRect(x0 + col * (tile + GAP), y0 + row * (tile + GAP), tile, tile);
+        RowCol row_col = puzzle_field_to_row_col(&s_puzzle, i);
+        GRect rect = GRect(x0 + row_col.col * (tile + GAP), y0 + row_col.row * (tile + GAP), tile, tile);
 
         graphics_context_set_fill_color(ctx, i == s_puzzle.selected ? GColorLightGray : GColorWhite);
         graphics_fill_rect(ctx, rect, 0, GCornerNone);
@@ -61,8 +66,14 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
 // Starts a new game: a sorted board of the given size, then shuffled.
 static void prv_start_new_game(uint8_t size)
 {
-    puzzle_generate(&s_puzzle, size);
+    puzzle_generate_sorted(&s_puzzle, size);
     puzzle_shuffle(&s_puzzle, DEFAULT_N_SHUFFLE_MOVES);
+}
+
+static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
+{
+    puzzle_select_next_tile_in_direction(&s_puzzle, COUNTERCLOCKWISE);
+    layer_mark_dirty(s_board_layer);
 }
 
 static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *context)
@@ -73,19 +84,22 @@ static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *conte
 
 static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    puzzle_move_selected(&s_puzzle);
+    puzzle_move_selected_tile(&s_puzzle);
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    puzzle_select_next(&s_puzzle);
+    puzzle_select_next_tile_in_direction(&s_puzzle, CLOCKWISE);
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_click_config_provider(void *context)
 {
-    // Up: reshuffle as soon as the button has been held for RESHUFFLE_HOLD_MS (no release handler).
+    // Up: a short press turns the selection counterclockwise. Holding it for RESHUFFLE_HOLD_MS
+    // reshuffles as soon as that time is reached (no release handler). Because Up also has a long
+    // click, the short press fires on release, not on press (SDK note on window_single_click_subscribe).
+    window_single_click_subscribe(BUTTON_ID_UP, prv_up_click_handler);
     window_long_click_subscribe(BUTTON_ID_UP, RESHUFFLE_HOLD_MS, prv_up_long_click_handler, NULL);
     window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click_handler);
     window_single_click_subscribe(BUTTON_ID_DOWN, prv_down_click_handler);
@@ -114,10 +128,20 @@ static void prv_init(void)
     time_ms(&seconds, &milliseconds);
     srand((unsigned int)seconds * 1000u + milliseconds);
 
-    // Start with the classic 15 puzzle. The size is a runtime value: starting a new game with
-    // another size (3..PUZZLE_MAX_SIZE) changes the board while the app runs.
-    uint8_t board_size = 4;
-    prv_start_new_game(board_size);
+    // Resume the game saved on the last exit. Start a new one if there is none, or if the stored data
+    // has another layout (version) or another size.
+    bool is_restored = persist_read_int(STORAGE_VERSION_KEY) == STORAGE_VERSION &&
+                       persist_read_data(PUZZLE_KEY, &s_puzzle, sizeof(Puzzle)) == sizeof(Puzzle);
+    if (!is_restored)
+    {
+        // Start with the classic 15 puzzle. The size is a runtime value: starting a new game with
+        // another size (PUZZLE_MIN_SIZE..PUZZLE_MAX_SIZE) changes the board while the app runs.
+        uint8_t board_size = 4;
+        prv_start_new_game(board_size);
+    }
+
+    // Keep the backlight on while the app is open (released in prv_deinit()).
+    light_enable(true);
 
     s_window = window_create();
     window_set_background_color(s_window, GColorWhite);
@@ -133,6 +157,13 @@ static void prv_init(void)
 
 static void prv_deinit(void)
 {
+    // Save the game on exit, as the storage guide recommends (writing on every move could cause pauses).
+    persist_write_int(STORAGE_VERSION_KEY, STORAGE_VERSION);
+    persist_write_data(PUZZLE_KEY, &s_puzzle, sizeof(Puzzle));
+
+    // Give the backlight back to automatic control.
+    light_enable(false);
+
     window_destroy(s_window);
 }
 

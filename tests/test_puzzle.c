@@ -21,11 +21,61 @@ static bool prv_is_sorted(const Puzzle *p)
     return p->tile_on[n_fields - 1] == NO_TILE;
 }
 
+// True if p is a consistent board: every value 0..n_fields-1 (NO_TILE and the tiles) is on exactly
+// one field, the empty field holds NO_TILE, and the selected tile is next to the empty field.
+static bool prv_is_valid(const Puzzle *p)
+{
+    int n_fields = p->size * p->size;
+    bool is_on_board[PUZZLE_MAX_SIZE * PUZZLE_MAX_SIZE] = {false}; // is_on_board[tile]
+    for (int i = 0; i < n_fields; i++)
+    {
+        uint8_t tile = p->tile_on[i];
+        if (tile >= n_fields || is_on_board[tile])
+        {
+            return false;
+        }
+        is_on_board[tile] = true;
+    }
+    if (p->tile_on[p->empty] != NO_TILE)
+    {
+        return false;
+    }
+
+    // Next to each other: same row and neighboring columns, or same column and neighboring rows.
+    RowCol selected = puzzle_field_to_row_col(p, p->selected);
+    RowCol empty = puzzle_field_to_row_col(p, p->empty);
+    int row_distance = abs(selected.row - empty.row);
+    int col_distance = abs(selected.col - empty.col);
+    return row_distance + col_distance == 1;
+}
+
+// The examples from puzzle.h on 4x4, and the round trip field -> (row, col) -> field for every field.
+static void test_row_col(int size)
+{
+    Puzzle p;
+    puzzle_generate_sorted(&p, size);
+    if (size == 4)
+    {
+        RowCol top_left = puzzle_field_to_row_col(&p, 0);
+        RowCol diagonal = puzzle_field_to_row_col(&p, 5);
+        RowCol right_of_diagonal = puzzle_field_to_row_col(&p, 6);
+        RowCol bottom_right = puzzle_field_to_row_col(&p, 15);
+        assert(top_left.row == 0 && top_left.col == 0);
+        assert(diagonal.row == 1 && diagonal.col == 1);
+        assert(right_of_diagonal.row == 1 && right_of_diagonal.col == 2);
+        assert(bottom_right.row == 3 && bottom_right.col == 3);
+    }
+    for (int field = 0; field < size * size; field++)
+    {
+        assert(puzzle_row_col_to_field(&p, puzzle_field_to_row_col(&p, field)) == field);
+    }
+}
+
 // Sorted board: tiles 1.. in order, empty field last, the tile above it selected.
 static void test_generate(int size)
 {
     Puzzle p;
-    puzzle_generate(&p, size);
+    puzzle_generate_sorted(&p, size);
     int n_fields = size * size;
     assert(p.size == size);
     assert(prv_is_sorted(&p));
@@ -33,49 +83,44 @@ static void test_generate(int size)
     assert(p.selected == n_fields - 1 - size);
 }
 
-// Empty field in the bottom right corner: Up cycles between the tile above and the tile to the left.
+// Empty field in the bottom right corner: the selection cycles between the tile above and the tile to
+// the left, in both directions.
 // Select moves the tile down and keeps it selected; Select again undoes the move.
 static void test_select_and_move(int size)
 {
     Puzzle p;
-    puzzle_generate(&p, size);
+    puzzle_generate_sorted(&p, size);
     int n_fields = size * size;
     int above = n_fields - 1 - size;
     int left = n_fields - 2;
 
-    puzzle_select_next(&p);
+    puzzle_select_next_tile_in_direction(&p, CLOCKWISE);
     assert(p.selected == left);
-    puzzle_select_next(&p);
+    puzzle_select_next_tile_in_direction(&p, CLOCKWISE);
+    assert(p.selected == above);
+    puzzle_select_next_tile_in_direction(&p, COUNTERCLOCKWISE);
+    assert(p.selected == left);
+    puzzle_select_next_tile_in_direction(&p, COUNTERCLOCKWISE);
     assert(p.selected == above);
 
-    puzzle_move_selected(&p);
+    puzzle_move_selected_tile(&p);
     assert(p.tile_on[n_fields - 1] == above + 1);
     assert(p.tile_on[above] == NO_TILE);
     assert(p.empty == above);
     assert(p.selected == n_fields - 1);
 
-    puzzle_move_selected(&p);
+    puzzle_move_selected_tile(&p);
     assert(prv_is_sorted(&p));
 }
 
-// Every tile exists exactly once and there is exactly one empty field.
-static void test_shuffle_keeps_tiles(int size)
+// Generated and shuffled boards are consistent (see prv_is_valid()).
+static void test_boards_are_valid(int size)
 {
     Puzzle p;
-    puzzle_generate(&p, size);
+    puzzle_generate_sorted(&p, size);
+    assert(prv_is_valid(&p));
     puzzle_shuffle(&p, DEFAULT_N_SHUFFLE_MOVES);
-
-    int n_fields = size * size;
-    int count_of[PUZZLE_MAX_SIZE * PUZZLE_MAX_SIZE] = {0}; // count_of[tile] = how often it is on the board
-    for (int i = 0; i < n_fields; i++)
-    {
-        count_of[p.tile_on[i]]++;
-    }
-    for (int tile = 0; tile < n_fields; tile++) // tile 0 is NO_TILE
-    {
-        assert(count_of[tile] == 1);
-    }
-    assert(p.tile_on[p.empty] == NO_TILE);
+    assert(prv_is_valid(&p));
 }
 
 // 0 moves change nothing. 2 moves can never lead back to the sorted board, because a move never
@@ -83,27 +128,61 @@ static void test_shuffle_keeps_tiles(int size)
 static void test_shuffle_never_undoes(int size)
 {
     Puzzle p;
-    puzzle_generate(&p, size);
+    puzzle_generate_sorted(&p, size);
     Puzzle sorted = p;
     puzzle_shuffle(&p, 0);
     assert(memcmp(&p, &sorted, sizeof(Puzzle)) == 0);
 
     for (int run = 0; run < 100; run++)
     {
-        puzzle_generate(&p, size);
+        puzzle_generate_sorted(&p, size);
         puzzle_shuffle(&p, 2);
         assert(!prv_is_sorted(&p));
     }
 }
 
+// Empty field in the middle of a 3x3 board: all 4 directions have a tile, so the order is visible.
+// Clockwise from up: right, down, left. Counterclockwise from up: left, down, right.
+static void test_select_order(void)
+{
+    // Fields of a 3x3 board:  0 1 2 / 3 4 5 / 6 7 8. Bring the empty field from 8 to the middle (4)
+    // with two legal moves: the tile on 5 moves down, then the tile on 4 moves right.
+    Puzzle p;
+    puzzle_generate_sorted(&p, 3);
+    p.selected = 5;
+    puzzle_move_selected_tile(&p);
+    p.selected = 4;
+    puzzle_move_selected_tile(&p);
+    assert(p.empty == 4);
+    int up = 1, right = 5, down = 7, left = 3;
+
+    p.selected = up;
+    puzzle_select_next_tile_in_direction(&p, CLOCKWISE);
+    assert(p.selected == right);
+    puzzle_select_next_tile_in_direction(&p, CLOCKWISE);
+    assert(p.selected == down);
+    puzzle_select_next_tile_in_direction(&p, CLOCKWISE);
+    assert(p.selected == left);
+
+    p.selected = up;
+    puzzle_select_next_tile_in_direction(&p, COUNTERCLOCKWISE);
+    assert(p.selected == left);
+    puzzle_select_next_tile_in_direction(&p, COUNTERCLOCKWISE);
+    assert(p.selected == down);
+    puzzle_select_next_tile_in_direction(&p, COUNTERCLOCKWISE);
+    assert(p.selected == right);
+}
+
 int main(void)
 {
+    test_select_order();
     srand(1); // fixed seed: test runs are repeatable
-    for (int size = 3; size <= PUZZLE_MAX_SIZE; size++)
+    for (int size = PUZZLE_MIN_SIZE; size <= PUZZLE_MAX_SIZE; size++)
     {
+        test_row_col(size);
         test_generate(size);
         test_select_and_move(size);
-        test_shuffle_keeps_tiles(size);
+        test_boards_are_valid(size);
         test_shuffle_never_undoes(size);
     }
     puts("All puzzle tests passed.");

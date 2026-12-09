@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 
+#define PUZZLE_MIN_SIZE 3 // smallest supported board is 3x3
 #define PUZZLE_MAX_SIZE 5 // capacity of the tile_on array (largest supported board is 5x5)
 #define NO_TILE 0         // value of tile_on[] at the empty field: there is no tile on it
 
@@ -18,18 +19,41 @@ typedef struct
     uint8_t selected;                                   // field index of the selected tile
 } Puzzle;
 
-// Sets up a sorted size x size board (tiles 1.., empty field last) and the initial selection.
-// size must be between 3 and PUZZLE_MAX_SIZE.
-void puzzle_generate(Puzzle *p, uint8_t size);
+// Row and column of a field, both 0-based: (0, 0) is the top left field.
+typedef struct
+{
+    int row;
+    int col;
+} RowCol;
 
-// Selects the next movable tile, clockwise around the empty field.
-void puzzle_select_next(Puzzle *p);
+// Converts a field index to its row and column, e.g. on 4x4: 0 -> (0, 0), 5 -> (1, 1), 6 -> (1, 2),
+// 15 -> (3, 3).
+RowCol puzzle_field_to_row_col(const Puzzle *p, int field);
+
+// Converts a row and column to the field index, e.g. on 4x4: (1, 1) -> 5. The inverse of
+// puzzle_field_to_row_col().
+int puzzle_row_col_to_field(const Puzzle *p, RowCol row_col);
+
+// Sets up a sorted size x size board (tiles 1.., empty field last) and selects the tile above the
+// empty field.
+// size must be between PUZZLE_MIN_SIZE and PUZZLE_MAX_SIZE.
+void puzzle_generate_sorted(Puzzle *p, uint8_t size);
+
+// Turning direction of the selection around the empty field.
+typedef enum
+{
+    CLOCKWISE,       // up -> right -> down -> left
+    COUNTERCLOCKWISE // up -> left -> down -> right
+} Rotation;
+
+// Selects the next movable tile around the empty field, turning in the given direction.
+void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation);
 
 // Moves the selected tile into the empty field. The moved tile stays selected.
-void puzzle_move_selected(Puzzle *p);
+void puzzle_move_selected_tile(Puzzle *p);
 
-// Shuffles the board by making n_moves random legal tile moves, then applies the initial selection.
+// Shuffles the board by making n_moves random legal tile moves. The tile moved last stays selected.
 // A move never undoes the move right before it. Legal moves never make a board unsolvable, so a
-// board shuffled from the sorted board (see puzzle_generate()) is always solvable.
+// board shuffled from the sorted board (see puzzle_generate_sorted()) is always solvable.
 // Uses rand(): the app must seed it once per launch with srand() before the first shuffle.
 void puzzle_shuffle(Puzzle *p, int n_moves);

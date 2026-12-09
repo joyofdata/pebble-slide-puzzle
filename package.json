@@ -6,7 +6,7 @@
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "pebble-slide-puzzle",
+    "displayName": "Slide 15 Puzzle",
     "uuid": "624531ff-196c-4ecb-a242-6aebe5bce12b",
     "sdkVersion": "3",
     "enableMultiJS": true,
