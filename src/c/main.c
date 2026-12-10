@@ -4,6 +4,13 @@
 
 #define MARGIN 4 // space between board and screen edge (rectangular screens)
 #define GAP 2    // space between tiles
+
+// Colors (see the color names in the Pebble docs). Keep TILE_COLOR light, so the black text stays readable.
+#define BACKGROUND_COLOR GColorBrass    // window background
+#define TILE_COLOR GColorPastelYellow   // fill of an unselected tile
+#define SELECTED_TILE_COLOR GColorRajah // fill of the selected tile (only in BUTTON_MODE)
+#define LINE_AND_TEXT_COLOR GColorBlack // tile borders, tile numbers and the move counter
+
 // Rectangular screens: the board sits this many px above the vertical center, which gives the move counter
 // below it more room. Round screens: the board stays centered.
 #define RECT_BOARD_SHIFT_UP 8
@@ -143,8 +150,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
     int n_fields = s_puzzle.size * s_puzzle.size;
 
     GFont font = fonts_get_system_font(FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM); // digits only
-    graphics_context_set_stroke_color(ctx, GColorBlack);
-    graphics_context_set_text_color(ctx, GColorBlack);
+    graphics_context_set_stroke_color(ctx, LINE_AND_TEXT_COLOR);
+    graphics_context_set_text_color(ctx, LINE_AND_TEXT_COLOR);
 
     for (int i = 0; i < n_fields; i++)
     {
@@ -158,7 +165,7 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
             GRect(x0 + row_col.col * (tile_width + GAP), y0 + row_col.row * (tile_width + GAP), tile_width, tile_width);
 
         bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE;
-        graphics_context_set_fill_color(ctx, is_highlighted ? GColorLightGray : GColorWhite);
+        graphics_context_set_fill_color(ctx, is_highlighted ? SELECTED_TILE_COLOR : TILE_COLOR);
         graphics_fill_rect(ctx, rect, 0, GCornerNone);
         graphics_draw_rect(ctx, rect);
 
@@ -379,7 +386,7 @@ static void prv_init(void)
     app_touch_navigation_enable(true);
 
     s_window = window_create();
-    window_set_background_color(s_window, GColorWhite);
+    window_set_background_color(s_window, BACKGROUND_COLOR);
     window_set_click_config_provider(s_window, prv_click_config_provider);
     WindowHandlers handlers = {
         .load = prv_window_load,
