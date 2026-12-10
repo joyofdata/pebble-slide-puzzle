@@ -18,6 +18,7 @@ typedef struct
     uint8_t tile_on[PUZZLE_MAX_SIZE * PUZZLE_MAX_SIZE]; // tile_on[field index] = tile on that field, or NO_TILE
     uint8_t empty;                                      // field index of the empty field
     uint8_t selected;                                   // field index of the selected tile
+    uint32_t n_moves;                                   // moves the player made in this game
 } Puzzle;
 
 // Row and column of a field, both 0-based: (0, 0) is the top left field.
@@ -35,8 +36,8 @@ RowCol puzzle_field_to_row_col(const Puzzle *p, int field);
 // puzzle_field_to_row_col().
 int puzzle_row_col_to_field(const Puzzle *p, RowCol row_col);
 
-// Sets up a sorted size x size board (tiles 1.., empty field last) and selects the tile above the
-// empty field.
+// Sets up a sorted size x size board (tiles 1.., empty field last), selects the tile above the
+// empty field and sets n_moves to 0.
 // size must be between PUZZLE_MIN_SIZE and PUZZLE_MAX_SIZE.
 void puzzle_generate_sorted(Puzzle *p, uint8_t size);
 
@@ -69,11 +70,13 @@ bool puzzle_move_tile_in_direction(Puzzle *p, Direction dir);
 // otherwise (e.g. `field` is the empty field or not next to it). `field` must be on the board.
 bool puzzle_move_tile_on_field(Puzzle *p, int field);
 
-// Moves the selected tile into the empty field. The moved tile stays selected.
+// Moves the selected tile into the empty field and counts the move in n_moves. The moved tile stays
+// selected. All tile moves go through this function, so every move is counted.
 void puzzle_move_selected_tile(Puzzle *p);
 
 // Shuffles the board by making n_moves random legal tile moves. The tile moved last stays selected.
 // A move never undoes the move right before it. Legal moves never make a board unsolvable, so a
 // board shuffled from the sorted board (see puzzle_generate_sorted()) is always solvable.
+// The shuffle moves are not the player's: n_moves is 0 afterwards.
 // Uses rand(): the app must seed it once per launch with srand() before the first shuffle.
 void puzzle_shuffle(Puzzle *p, int n_moves);

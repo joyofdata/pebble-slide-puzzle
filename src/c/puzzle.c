@@ -38,6 +38,8 @@ void puzzle_generate_sorted(Puzzle *p, uint8_t size)
     // Select the tile above the empty field. The empty field is in the bottom right corner, so that
     // field always exists (on 4x4: field 11 with tile 12).
     p->selected = p->empty - size;
+
+    p->n_moves = 0;
 }
 
 void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation)
@@ -128,6 +130,8 @@ void puzzle_move_selected_tile(Puzzle *p)
     uint8_t old_empty = p->empty;
     p->empty = p->selected;
     p->selected = old_empty;
+
+    p->n_moves++;
 }
 
 void puzzle_shuffle(Puzzle *p, int n_moves)
@@ -157,6 +161,9 @@ void puzzle_shuffle(Puzzle *p, int n_moves)
         puzzle_move_selected_tile(p);
     }
     // No new selection needed: the tile moved last stays selected, and it is next to the empty field.
+
+    // The shuffle moves were counted like player moves. The player starts at 0.
+    p->n_moves = 0;
 }
 
 // Private helpers

@@ -81,6 +81,7 @@ static void test_generate(int size)
     assert(prv_is_sorted(&p));
     assert(p.empty == n_fields - 1);
     assert(p.selected == n_fields - 1 - size);
+    assert(p.n_moves == 0);
 }
 
 // Empty field in the bottom right corner: the selection cycles between the tile above and the tile to
@@ -108,9 +109,28 @@ static void test_select_and_move(int size)
     assert(p.tile_on[above] == NO_TILE);
     assert(p.empty == above);
     assert(p.selected == n_fields - 1);
+    assert(p.n_moves == 1);
 
     puzzle_move_selected_tile(&p);
     assert(prv_is_sorted(&p));
+    assert(p.n_moves == 2); // undoing a move is a move too
+}
+
+// Every way to move a tile counts the move; a refused move (tap or swipe with no tile) does not.
+static void test_move_counter(int size)
+{
+    Puzzle p;
+    puzzle_generate_sorted(&p, size);
+    // The empty field is in the bottom right corner: there is no tile right of it or below it.
+    assert(!puzzle_move_tile_in_direction(&p, DIR_LEFT));
+    assert(!puzzle_move_tile_in_direction(&p, DIR_UP));
+    assert(!puzzle_move_tile_on_field(&p, 0));
+    assert(p.n_moves == 0);
+
+    assert(puzzle_move_tile_in_direction(&p, DIR_DOWN));
+    assert(p.n_moves == 1);
+    assert(puzzle_move_tile_on_field(&p, p.selected));
+    assert(p.n_moves == 2);
 }
 
 // Generated and shuffled boards are consistent (see prv_is_valid()).
@@ -121,6 +141,7 @@ static void test_boards_are_valid(int size)
     assert(prv_is_valid(&p));
     puzzle_shuffle(&p, DEFAULT_N_SHUFFLE_MOVES);
     assert(prv_is_valid(&p));
+    assert(p.n_moves == 0); // shuffle moves are not the player's
 }
 
 // 0 moves change nothing. 2 moves can never lead back to the sorted board, because a move never
@@ -271,6 +292,7 @@ int main(void)
         test_row_col(size);
         test_generate(size);
         test_select_and_move(size);
+        test_move_counter(size);
         test_move_tile_in_direction(size);
         test_move_tile_on_field(size);
         test_boards_are_valid(size);

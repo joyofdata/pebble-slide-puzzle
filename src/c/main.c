@@ -5,16 +5,31 @@
 #define MARGIN 4 // space between board and screen edge (rectangular screens)
 #define GAP 2    // space between tiles
 
+// Colors (see the color names in the Pebble docs). Keep TILE_COLOR light, so the black text stays readable.
+#define BACKGROUND_COLOR GColorBrass    // window background
+#define TILE_COLOR GColorPastelYellow   // fill of an unselected tile
+#define SELECTED_TILE_COLOR GColorRajah // fill of the selected tile (only in BUTTON_MODE)
+#define LINE_AND_TEXT_COLOR GColorBlack // tile borders, tile numbers and the move counter
+
+// Rectangular screens: the board sits this many px above the vertical center, which gives the move counter
+// below it more room. Round screens: the board stays centered.
+#define RECT_BOARD_SHIFT_UP 8
+
 // The text box of FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM has 8 px more empty space above the digits than
 // below them (measured in the emery and gabbro emulators; the SDK has no glyph metrics API).
 #define DIGITS_EXTRA_SPACE_ABOVE 8
+// Move counter: space between "#" and the digits, and the extra empty space above the glyphs in the text box of
+// each font (measured in the emulators, like DIGITS_EXTRA_SPACE_ABOVE).
+#define COUNTER_HASH_GAP 1
+#define COUNTER_DIGITS_EXTRA_SPACE_ABOVE 4
+#define COUNTER_HASH_EXTRA_SPACE_ABOVE 0
 #define RESHUFFLE_HOLD_MS 1500 // hold Up this long to reshuffle
 
 // Persistent storage keys. STORAGE_VERSION tells which layout the stored data has: increase it
 // whenever the Puzzle struct changes, so data written by an older app version is discarded.
 #define STORAGE_VERSION_KEY 0
 #define PUZZLE_KEY 1
-#define STORAGE_VERSION 1
+#define STORAGE_VERSION 2 // 2: Puzzle.n_moves added
 
 #define NO_FIELD -1 // prv_field_at_point(): the point is on no field
 
@@ -64,7 +79,7 @@ static BoardGeometry prv_board_geometry_for_bounds(GRect bounds)
 
     BoardGeometry geometry = {
         .x0 = (w - board_width) / 2,
-        .y0 = (h - board_width) / 2,
+        .y0 = (h - board_width) / 2 - PBL_IF_ROUND_ELSE(0, RECT_BOARD_SHIFT_UP),
         .tile_width = tile_width,
         .board_width = board_width,
     };
@@ -91,6 +106,41 @@ static int prv_field_at_point(GPoint point)
     return puzzle_row_col_to_field(&s_puzzle, row_col);
 }
 
+// Draws "#NNN" (move count, at least 3 digits with leading zeros) centered in the space between the bottom
+// of the board and the bottom of the screen. The digits use a font with fixed-width digits (the SDK has no
+// monospace font), so the text does not change width while counting. That font has no "#", which is drawn
+// in a second font next to the digits.
+static void prv_draw_move_counter(GContext *ctx, GRect bounds, BoardGeometry geometry)
+{
+    char digits[sizeof("4294967295")]; // longest count: the largest uint32_t, plus the terminating '\0'
+    snprintf(digits, sizeof(digits), "%03lu", (unsigned long)s_puzzle.n_moves);
+
+    // On round screens this space narrows towards the bottom, so the text uses the board's width only.
+    int space_top = geometry.y0 + geometry.board_width;
+    GRect space = GRect(geometry.x0, space_top, geometry.board_width, bounds.size.h - space_top);
+
+    GFont hash_font = fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD);
+    GFont digits_font = fonts_get_system_font(FONT_KEY_LECO_20_BOLD_NUMBERS);
+    GSize hash_size = graphics_text_layout_get_content_size(
+        "#", hash_font, space, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft
+    );
+    GSize digits_size = graphics_text_layout_get_content_size(
+        digits, digits_font, space, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft
+    );
+
+    // Center "#" and the digits together, and vertically center the digits (the font leaves extra space
+    // above them, like on the tiles). "#" gets the same vertical center.
+    int x = space.origin.x + (space.size.w - hash_size.w - COUNTER_HASH_GAP - digits_size.w) / 2;
+    int digits_y = space.origin.y + (space.size.h - digits_size.h) / 2 - COUNTER_DIGITS_EXTRA_SPACE_ABOVE / 2;
+    int hash_y = space.origin.y + (space.size.h - hash_size.h) / 2 - COUNTER_HASH_EXTRA_SPACE_ABOVE / 2;
+    GRect hash_rect = GRect(x, hash_y, hash_size.w, hash_size.h);
+    GRect digits_rect = GRect(x + hash_size.w + COUNTER_HASH_GAP, digits_y, digits_size.w, digits_size.h);
+    graphics_draw_text(ctx, "#", hash_font, hash_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+    graphics_draw_text(
+        ctx, digits, digits_font, digits_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL
+    );
+}
+
 static void prv_board_update_proc(Layer *layer, GContext *ctx)
 {
     BoardGeometry geometry = prv_board_geometry_for_bounds(layer_get_bounds(layer));
@@ -100,8 +150,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
     int n_fields = s_puzzle.size * s_puzzle.size;
 
     GFont font = fonts_get_system_font(FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM); // digits only
-    graphics_context_set_stroke_color(ctx, GColorBlack);
-    graphics_context_set_text_color(ctx, GColorBlack);
+    graphics_context_set_stroke_color(ctx, LINE_AND_TEXT_COLOR);
+    graphics_context_set_text_color(ctx, LINE_AND_TEXT_COLOR);
 
     for (int i = 0; i < n_fields; i++)
     {
@@ -115,7 +165,7 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
             GRect(x0 + row_col.col * (tile_width + GAP), y0 + row_col.row * (tile_width + GAP), tile_width, tile_width);
 
         bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE;
-        graphics_context_set_fill_color(ctx, is_highlighted ? GColorLightGray : GColorWhite);
+        graphics_context_set_fill_color(ctx, is_highlighted ? SELECTED_TILE_COLOR : TILE_COLOR);
         graphics_fill_rect(ctx, rect, 0, GCornerNone);
         graphics_draw_rect(ctx, rect);
 
@@ -131,6 +181,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         GRect text_rect = GRect(rect.origin.x, text_y, tile_width, size.h);
         graphics_draw_text(ctx, text, font, text_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
     }
+
+    prv_draw_move_counter(ctx, layer_get_bounds(layer), geometry);
 }
 
 // Starts a new game: a sorted board of the given size, then shuffled.
@@ -334,7 +386,7 @@ static void prv_init(void)
     app_touch_navigation_enable(true);
 
     s_window = window_create();
-    window_set_background_color(s_window, GColorWhite);
+    window_set_background_color(s_window, BACKGROUND_COLOR);
     window_set_click_config_provider(s_window, prv_click_config_provider);
     WindowHandlers handlers = {
         .load = prv_window_load,
