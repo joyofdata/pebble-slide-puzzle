@@ -6,6 +6,15 @@ The classic slide puzzle (15 puzzle) as a Pebble watchapp, written in C using th
 - The game is saved when you leave the app and resumes where you left off.
 - The backlight stays on while the app is open.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/emery.png" alt="Slide 15 Puzzle on emery">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/gabbro.png" alt="Slide 15 Puzzle on gabbro">
+</p>
+<p align="center"><sub>Left: Pebble Time 2 (emery). Right: Pebble Round 2 (gabbro).</sub></p>
+
 ## Target platforms
 
 - **emery**: Pebble Time 2
