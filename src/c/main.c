@@ -16,36 +16,88 @@
 #define PUZZLE_KEY 1
 #define STORAGE_VERSION 1
 
+#define NO_FIELD -1 // prv_field_at_point(): the point is on no field
+
 // How the player moves tiles. BUTTON_MODE: the selected tile is highlighted and the buttons act on
-// it. GESTURE_MODE (after a swipe moved a tile): no highlight, because the selection does not matter.
-// Not persisted: the app always starts in BUTTON_MODE.
+// it. SCREEN_MODE (after a touch moved a tile: tap or swipe): no highlight, because the selection
+// does not matter. Not persisted: the app always starts in BUTTON_MODE.
 typedef enum
 {
     BUTTON_MODE,
-    GESTURE_MODE
+    SCREEN_MODE
 } InputMode;
+
+// Where the board is drawn (all in pixels). Drawing and tap hit-testing both use it, so a tap
+// always hits the tile drawn at that point. Board and tiles are square, so a width is also a height.
+typedef struct
+{
+    int x0;          // left edge of the board
+    int y0;          // top edge of the board
+    int tile_width;  // width of one tile
+    int board_width; // width of the whole board: all tiles and the gaps between them
+} BoardGeometry;
 
 static Window *s_window;
 static Layer *s_board_layer;
 static Puzzle s_puzzle;
 static InputMode s_input_mode = BUTTON_MODE;
 
-static void prv_board_update_proc(Layer *layer, GContext *ctx)
+// Computes where the board goes inside the given layer bounds.
+static BoardGeometry prv_board_geometry_for_bounds(GRect bounds)
 {
-    GRect bounds = layer_get_bounds(layer);
     int w = bounds.size.w;
     int h = bounds.size.h;
 
     // Largest square that fits. On round screens that is the square inscribed in the circle: its
-    // diagonal is the diameter w, so its side is w * cos(45°). cos_lookup() returns the cosine
+    // diagonal is the diameter w, so its width is w * cos(45°). cos_lookup() returns the cosine
     // scaled by TRIG_MAX_RATIO, hence the division.
-    int side = PBL_IF_ROUND_ELSE(w * cos_lookup(DEG_TO_TRIGANGLE(45)) / TRIG_MAX_RATIO, (w < h ? w : h) - 2 * MARGIN);
+    int max_available_width =
+        PBL_IF_ROUND_ELSE(w * cos_lookup(DEG_TO_TRIGANGLE(45)) / TRIG_MAX_RATIO, (w < h ? w : h) - 2 * MARGIN);
+
+    // A row has n tiles and n - 1 gaps: board_width = n * tile_width + (n - 1) * GAP. Solved for
+    // tile_width, with the integer division rounding down, so the board never exceeds the available
+    // width. Rounding down leaves a few pixels unused, so board_width can be smaller than
+    // max_available_width. The board is centered with its real width.
     int n = s_puzzle.size;
-    int n_fields = n * n;
-    int tile = (side - (n - 1) * GAP) / n;
-    side = n * tile + (n - 1) * GAP; // remove rounding leftovers
-    int x0 = (w - side) / 2;
-    int y0 = (h - side) / 2;
+    int tile_width = (max_available_width - (n - 1) * GAP) / n;
+    int board_width = n * tile_width + (n - 1) * GAP;
+
+    BoardGeometry geometry = {
+        .x0 = (w - board_width) / 2,
+        .y0 = (h - board_width) / 2,
+        .tile_width = tile_width,
+        .board_width = board_width,
+    };
+    return geometry;
+}
+
+// Returns the index of the field at `point` (board layer coordinates), or NO_FIELD if the point is
+// outside the board. A point in the gap between two tiles counts for the tile on its left or above
+// it: simpler, and it makes the tap target slightly larger.
+static int prv_field_at_point(GPoint point)
+{
+    BoardGeometry geometry = prv_board_geometry_for_bounds(layer_get_bounds(s_board_layer));
+    int x = point.x - geometry.x0;
+    int y = point.y - geometry.y0;
+    if (x < 0 || x >= geometry.board_width || y < 0 || y >= geometry.board_width)
+    {
+        return NO_FIELD;
+    }
+
+    RowCol row_col = {
+        .row = y / (geometry.tile_width + GAP),
+        .col = x / (geometry.tile_width + GAP),
+    };
+    return puzzle_row_col_to_field(&s_puzzle, row_col);
+}
+
+static void prv_board_update_proc(Layer *layer, GContext *ctx)
+{
+    BoardGeometry geometry = prv_board_geometry_for_bounds(layer_get_bounds(layer));
+    int x0 = geometry.x0;
+    int y0 = geometry.y0;
+    int tile_width = geometry.tile_width;
+    int n_fields = s_puzzle.size * s_puzzle.size;
 
     GFont font = fonts_get_system_font(FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM); // digits only
     graphics_context_set_stroke_color(ctx, GColorBlack);
@@ -59,7 +111,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         }
 
         RowCol row_col = puzzle_field_to_row_col(&s_puzzle, i);
-        GRect rect = GRect(x0 + row_col.col * (tile + GAP), y0 + row_col.row * (tile + GAP), tile, tile);
+        GRect rect =
+            GRect(x0 + row_col.col * (tile_width + GAP), y0 + row_col.row * (tile_width + GAP), tile_width, tile_width);
 
         bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE;
         graphics_context_set_fill_color(ctx, is_highlighted ? GColorLightGray : GColorWhite);
@@ -74,8 +127,8 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         GSize size = graphics_text_layout_get_content_size(
             text, font, rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter
         );
-        int text_y = rect.origin.y + (tile - size.h) / 2 - DIGITS_EXTRA_SPACE_ABOVE / 2;
-        GRect text_rect = GRect(rect.origin.x, text_y, tile, size.h);
+        int text_y = rect.origin.y + (tile_width - size.h) / 2 - DIGITS_EXTRA_SPACE_ABOVE / 2;
+        GRect text_rect = GRect(rect.origin.x, text_y, tile_width, size.h);
         graphics_draw_text(ctx, text, font, text_rect, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
     }
 }
@@ -89,8 +142,8 @@ static void prv_start_new_game(uint8_t size)
 
 static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
-    if (s_input_mode == GESTURE_MODE)
+    // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == SCREEN_MODE)
     {
         s_input_mode = BUTTON_MODE;
     }
@@ -110,8 +163,8 @@ static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *conte
 
 static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
-    if (s_input_mode == GESTURE_MODE)
+    // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == SCREEN_MODE)
     {
         s_input_mode = BUTTON_MODE;
     }
@@ -124,8 +177,8 @@ static void prv_select_click_handler(ClickRecognizerRef recognizer, void *contex
 
 static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
 {
-    // In GESTURE_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
-    if (s_input_mode == GESTURE_MODE)
+    // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
+    if (s_input_mode == SCREEN_MODE)
     {
         s_input_mode = BUTTON_MODE;
     }
@@ -166,7 +219,27 @@ static void prv_swipe_handler(const Recognizer *recognizer, RecognizerEvent even
 
     if (puzzle_move_tile_in_direction(&s_puzzle, dir))
     {
-        s_input_mode = GESTURE_MODE;
+        s_input_mode = SCREEN_MODE;
+        layer_mark_dirty(s_board_layer);
+    }
+}
+
+// A tap on a tile next to the empty field moves that tile into the empty field (see
+// puzzle_move_tile_on_field()). Any other tap (the empty field, a tile further away, or outside the
+// board) does nothing at all: no move, no mode switch, no feedback.
+static void prv_tap_handler(const Recognizer *recognizer, RecognizerEvent event)
+{
+    if (event != RecognizerEvent_Completed)
+    {
+        return;
+    }
+
+    // The tap point is in screen coordinates. The board layer fills the whole window, which starts at
+    // the top left corner of the screen, so these equal the board layer's coordinates.
+    int field = prv_field_at_point(tap_recognizer_get_tap_point(recognizer));
+    if (field != NO_FIELD && puzzle_move_tile_on_field(&s_puzzle, field))
+    {
+        s_input_mode = SCREEN_MODE;
         layer_mark_dirty(s_board_layer);
     }
 }
@@ -189,11 +262,18 @@ static void prv_window_load(Window *window)
     layer_set_update_proc(s_board_layer, prv_board_update_proc);
     layer_add_child(window_layer, s_board_layer);
 
-    // Swipes in all 4 directions. The window owns the recognizer and destroys it on unload.
+    // Swipes in all 4 directions, and taps. Both recognizers watch every touch at the same time, and
+    // the first one to recognize its gesture wins. They can never both match: in the firmware a tap
+    // fails once the finger moves more than 10 px, and a swipe needs at least 30 px.
+    // Don't use recognizer_set_fail_after(tap, swipe) here: the tap would then receive touches only
+    // after the swipe failed, which happens at liftoff, so it would miss the touchdown and never
+    // complete (tested on the watch). The window owns the recognizers and destroys them on unload.
     // The system touch bridge is disabled so that this window receives the touches itself.
     uint8_t all_directions = SwipeDirection_Up | SwipeDirection_Right | SwipeDirection_Down | SwipeDirection_Left;
     Recognizer *swipe = swipe_recognizer_create(prv_swipe_handler, NULL, all_directions);
+    Recognizer *tap = tap_recognizer_create(prv_tap_handler, NULL);
     window_attach_recognizer(window, swipe);
+    window_attach_recognizer(window, tap);
     window_set_touch_bridge_disabled(window, true);
 }
 

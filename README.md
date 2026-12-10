@@ -19,9 +19,11 @@ Set in `targetPlatforms` in `package.json`.
 - **Up (hold 1.5 s)**: new game, freshly shuffled
 - **Select**: move the selected tile into the empty field
 - **Down**: select the next movable tile, clockwise around the empty field
+- **Tap** (touchscreen): a tile next to the empty field moves into it. Any other tap does nothing.
 - **Swipe** (touchscreen): the tile that can move in the swiped direction moves into the empty field.
-  A swipe with no such tile does nothing. After a swipe the highlight is hidden until you press
-  Up, Down or Select (that first press only shows the highlight again).
+  A swipe with no such tile does nothing.
+- After a tap or swipe the highlight is hidden until you press Up, Down or Select (that first press
+  only shows the highlight again).
 - **Back**: exit
 
 ## Building & running
@@ -48,7 +50,7 @@ gcc -Wall -Wextra -Werror -I src/c src/c/puzzle.c tests/test_puzzle.c -o build/t
 ## Project layout
 
 ```
-src/c/main.c     Window, drawing and button handling (Pebble-specific)
+src/c/main.c     Window, drawing, button and touch handling (Pebble-specific)
 src/c/puzzle.c/h Puzzle logic (plain C, no Pebble includes)
 tests/           Host tests for the puzzle logic (plain C)
 resources/       Images, fonts, and other bundled resources (images/menu_icon.png: launcher icon)

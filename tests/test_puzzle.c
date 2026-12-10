@@ -198,6 +198,37 @@ static void test_move_tile_in_direction_top_right_corner(void)
     assert(prv_is_valid(&p));
 }
 
+// Empty field in the bottom right corner: only the tiles above it and on its left can move. Tapping
+// the empty field, a diagonal neighbor or a far away field returns false and changes nothing.
+static void test_move_tile_on_field(int size)
+{
+    Puzzle sorted;
+    puzzle_generate_sorted(&sorted, size);
+    int n_fields = size * size;
+    int old_empty = n_fields - 1;
+    int above = old_empty - size;
+    int diagonal = above - 1; // above and to the left of the empty field
+
+    Puzzle p = sorted;
+    assert(!puzzle_move_tile_on_field(&p, old_empty));
+    assert(!puzzle_move_tile_on_field(&p, diagonal));
+    assert(!puzzle_move_tile_on_field(&p, 0));
+    assert(memcmp(&p, &sorted, sizeof(Puzzle)) == 0);
+
+    assert(puzzle_move_tile_on_field(&p, above)); // the tile above moves down ...
+    assert(p.tile_on[old_empty] == above + 1);
+    assert(p.empty == above);
+    assert(p.selected == old_empty); // ... and is the selected tile
+    assert(prv_is_valid(&p));
+
+    int left = above - 1;                        // left of the new empty field
+    assert(puzzle_move_tile_on_field(&p, left)); // the tile on the left moves right
+    assert(p.tile_on[above] == left + 1);
+    assert(p.empty == left);
+    assert(p.selected == above);
+    assert(prv_is_valid(&p));
+}
+
 // Empty field in the middle of a 3x3 board: all 4 directions have a tile, so the order is visible.
 // Clockwise from up: right, down, left. Counterclockwise from up: left, down, right.
 static void test_select_order(void)
@@ -241,6 +272,7 @@ int main(void)
         test_generate(size);
         test_select_and_move(size);
         test_move_tile_in_direction(size);
+        test_move_tile_on_field(size);
         test_boards_are_valid(size);
         test_shuffle_never_undoes(size);
     }

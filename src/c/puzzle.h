@@ -64,6 +64,11 @@ void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation);
 // becomes the selected tile. Returns false and changes nothing if there is no such tile.
 bool puzzle_move_tile_in_direction(Puzzle *p, Direction dir);
 
+// Moves the tile on `field` into the empty field if the two fields are next to each other (up, right,
+// down or left). The moved tile becomes the selected tile. Returns false and changes nothing
+// otherwise (e.g. `field` is the empty field or not next to it). `field` must be on the board.
+bool puzzle_move_tile_on_field(Puzzle *p, int field);
+
 // Moves the selected tile into the empty field. The moved tile stays selected.
 void puzzle_move_selected_tile(Puzzle *p);
 
