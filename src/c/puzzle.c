@@ -101,6 +101,23 @@ bool puzzle_move_tile_in_direction(Puzzle *p, Direction dir)
     return true;
 }
 
+bool puzzle_move_tile_on_field(Puzzle *p, int field)
+{
+    // Two fields are next to each other if they differ by exactly 1 in either the row or the column
+    // (not both: that would be a diagonal neighbor). The empty field itself differs by 0.
+    RowCol tile = puzzle_field_to_row_col(p, field);
+    RowCol empty = puzzle_field_to_row_col(p, p->empty);
+    int distance = abs(tile.row - empty.row) + abs(tile.col - empty.col);
+    if (distance != 1)
+    {
+        return false;
+    }
+
+    p->selected = field;
+    puzzle_move_selected_tile(p);
+    return true;
+}
+
 void puzzle_move_selected_tile(Puzzle *p)
 {
     // Move the tile into the empty field.
