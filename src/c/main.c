@@ -282,6 +282,27 @@ static void prv_window_unload(Window *window)
     layer_destroy(s_board_layer);
 }
 
+// Raw touch events are not needed: taps and swipes go through the recognizers. The subscription in
+// prv_window_appear() exists only to keep the touch sensor on.
+static void prv_ignore_raw_touch_event(const TouchEvent *event, void *context)
+{
+}
+
+static void prv_window_appear(Window *window)
+{
+    // Keep the touch sensor on while the game is visible ("The touch sensor is enabled while subscribed",
+    // SDK header). Without this subscription, taps and swipes sometimes did nothing for a few seconds
+    // after a new game (about 2 of 5 times, tested on the watch): the recognizers alone don't seem to
+    // keep the sensor awake.
+    touch_service_subscribe(prv_ignore_raw_touch_event, NULL);
+}
+
+static void prv_window_disappear(Window *window)
+{
+    // Let the sensor turn off while the game is hidden (e.g. behind a notification) or closed.
+    touch_service_unsubscribe();
+}
+
 static void prv_init(void)
 {
     // Seed rand() once per launch with the current time in milliseconds, so every launch shuffles
@@ -317,6 +338,8 @@ static void prv_init(void)
     window_set_click_config_provider(s_window, prv_click_config_provider);
     WindowHandlers handlers = {
         .load = prv_window_load,
+        .appear = prv_window_appear,
+        .disappear = prv_window_disappear,
         .unload = prv_window_unload,
     };
     window_set_window_handlers(s_window, handlers);
