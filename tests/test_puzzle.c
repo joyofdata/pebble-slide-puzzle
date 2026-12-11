@@ -144,6 +144,22 @@ static void test_boards_are_valid(int size)
     assert(p.n_moves == 0); // shuffle moves are not the player's
 }
 
+// The sorted board is solved; one move makes it unsolved, and moving the tile back solves it again.
+// A shuffled board agrees with prv_is_sorted() (an independent check).
+static void test_is_solved(int size)
+{
+    Puzzle p;
+    puzzle_generate_sorted(&p, size);
+    assert(puzzle_is_solved(&p));
+    puzzle_move_selected_tile(&p);
+    assert(!puzzle_is_solved(&p));
+    puzzle_move_selected_tile(&p);
+    assert(puzzle_is_solved(&p));
+
+    puzzle_shuffle(&p, DEFAULT_N_SHUFFLE_MOVES);
+    assert(puzzle_is_solved(&p) == prv_is_sorted(&p));
+}
+
 // 0 moves change nothing. 2 moves can never lead back to the sorted board, because a move never
 // undoes the move right before it.
 static void test_shuffle_never_undoes(int size)
@@ -293,6 +309,7 @@ int main(void)
         test_generate(size);
         test_select_and_move(size);
         test_move_counter(size);
+        test_is_solved(size);
         test_move_tile_in_direction(size);
         test_move_tile_on_field(size);
         test_boards_are_valid(size);

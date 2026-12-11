@@ -41,6 +41,10 @@ int puzzle_row_col_to_field(const Puzzle *p, RowCol row_col);
 // size must be between PUZZLE_MIN_SIZE and PUZZLE_MAX_SIZE.
 void puzzle_generate_sorted(Puzzle *p, uint8_t size);
 
+// True if the board is solved: tiles 1.. in order, the empty field last (the board that
+// puzzle_generate_sorted() creates).
+bool puzzle_is_solved(const Puzzle *p);
+
 // The 4 directions on the board, in clockwise order.
 typedef enum
 {

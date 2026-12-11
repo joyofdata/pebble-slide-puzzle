@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "puzzle.h"
+#include "trophy.h"
 #include <pebble.h>
 
 #define MARGIN 4 // space between board and screen edge (rectangular screens)
@@ -164,7 +165,7 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
         GRect rect =
             GRect(x0 + row_col.col * (tile_width + GAP), y0 + row_col.row * (tile_width + GAP), tile_width, tile_width);
 
-        bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE;
+        bool is_highlighted = i == s_puzzle.selected && s_input_mode == BUTTON_MODE && !puzzle_is_solved(&s_puzzle);
         graphics_context_set_fill_color(ctx, is_highlighted ? SELECTED_TILE_COLOR : TILE_COLOR);
         graphics_fill_rect(ctx, rect, 0, GCornerNone);
         graphics_draw_rect(ctx, rect);
@@ -183,17 +184,42 @@ static void prv_board_update_proc(Layer *layer, GContext *ctx)
     }
 
     prv_draw_move_counter(ctx, layer_get_bounds(layer), geometry);
+    if (puzzle_is_solved(&s_puzzle))
+    {
+        GRect board = GRect(geometry.x0, geometry.y0, geometry.board_width, geometry.board_width);
+        trophy_draw(ctx, board, LINE_AND_TEXT_COLOR);
+    }
 }
 
-// Starts a new game: a sorted board of the given size, then shuffled.
+// Starts a new game: a sorted board of the given size, then shuffled. Shuffling again in the (very
+// unlikely) case that the shuffle led back to the solved board, so a game never starts solved.
 static void prv_start_new_game(uint8_t size)
 {
-    puzzle_generate_sorted(&s_puzzle, size);
-    puzzle_shuffle(&s_puzzle, DEFAULT_N_SHUFFLE_MOVES);
+    do
+    {
+        puzzle_generate_sorted(&s_puzzle, size);
+        puzzle_shuffle(&s_puzzle, DEFAULT_N_SHUFFLE_MOVES);
+    } while (puzzle_is_solved(&s_puzzle));
+}
+
+// Call after every move: if that move solved the puzzle, the watch vibrates twice. The trophy needs no
+// call: the board layer draws it whenever the board is solved.
+static void prv_vibrate_if_solved(void)
+{
+    if (puzzle_is_solved(&s_puzzle))
+    {
+        vibes_double_pulse();
+    }
 }
 
 static void prv_up_click_handler(ClickRecognizerRef recognizer, void *context)
 {
+    // A solved board is locked until a new game (long press Up).
+    if (puzzle_is_solved(&s_puzzle))
+    {
+        return;
+    }
+
     // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
     if (s_input_mode == SCREEN_MODE)
     {
@@ -215,6 +241,12 @@ static void prv_up_long_click_handler(ClickRecognizerRef recognizer, void *conte
 
 static void prv_select_click_handler(ClickRecognizerRef recognizer, void *context)
 {
+    // A solved board is locked until a new game (long press Up).
+    if (puzzle_is_solved(&s_puzzle))
+    {
+        return;
+    }
+
     // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
     if (s_input_mode == SCREEN_MODE)
     {
@@ -223,12 +255,19 @@ static void prv_select_click_handler(ClickRecognizerRef recognizer, void *contex
     else
     {
         puzzle_move_selected_tile(&s_puzzle);
+        prv_vibrate_if_solved();
     }
     layer_mark_dirty(s_board_layer);
 }
 
 static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
 {
+    // A solved board is locked until a new game (long press Up).
+    if (puzzle_is_solved(&s_puzzle))
+    {
+        return;
+    }
+
     // In SCREEN_MODE the first press only switches back to BUTTON_MODE, which shows the highlight.
     if (s_input_mode == SCREEN_MODE)
     {
@@ -245,7 +284,8 @@ static void prv_down_click_handler(ClickRecognizerRef recognizer, void *context)
 // A swipe with no such tile does nothing at all: no move, no mode switch, no feedback.
 static void prv_swipe_handler(const Recognizer *recognizer, RecognizerEvent event)
 {
-    if (event != RecognizerEvent_Completed)
+    // A solved board is locked until a new game (long press Up).
+    if (event != RecognizerEvent_Completed || puzzle_is_solved(&s_puzzle))
     {
         return;
     }
@@ -271,6 +311,7 @@ static void prv_swipe_handler(const Recognizer *recognizer, RecognizerEvent even
 
     if (puzzle_move_tile_in_direction(&s_puzzle, dir))
     {
+        prv_vibrate_if_solved();
         s_input_mode = SCREEN_MODE;
         layer_mark_dirty(s_board_layer);
     }
@@ -281,7 +322,8 @@ static void prv_swipe_handler(const Recognizer *recognizer, RecognizerEvent even
 // board) does nothing at all: no move, no mode switch, no feedback.
 static void prv_tap_handler(const Recognizer *recognizer, RecognizerEvent event)
 {
-    if (event != RecognizerEvent_Completed)
+    // A solved board is locked until a new game (long press Up).
+    if (event != RecognizerEvent_Completed || puzzle_is_solved(&s_puzzle))
     {
         return;
     }
@@ -291,6 +333,7 @@ static void prv_tap_handler(const Recognizer *recognizer, RecognizerEvent event)
     int field = prv_field_at_point(tap_recognizer_get_tap_point(recognizer));
     if (field != NO_FIELD && puzzle_move_tile_on_field(&s_puzzle, field))
     {
+        prv_vibrate_if_solved();
         s_input_mode = SCREEN_MODE;
         layer_mark_dirty(s_board_layer);
     }
