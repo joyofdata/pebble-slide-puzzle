@@ -42,6 +42,20 @@ void puzzle_generate_sorted(Puzzle *p, uint8_t size)
     p->n_moves = 0;
 }
 
+bool puzzle_is_solved(const Puzzle *p)
+{
+    // Field i must hold tile i + 1 on every field but the last; then the last one is the empty field.
+    int n_fields = p->size * p->size;
+    for (int i = 0; i < n_fields - 1; i++)
+    {
+        if (p->tile_on[i] != i + 1)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 void puzzle_select_next_tile_in_direction(Puzzle *p, Rotation rotation)
 {
     RowCol empty = puzzle_field_to_row_col(p, p->empty);
