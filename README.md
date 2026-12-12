@@ -6,6 +6,8 @@ The classic slide puzzle (15 puzzle) as a Pebble watchapp, written in C using th
 - The game is saved when you leave the app and resumes where you left off.
 - The backlight stays on while the app is open.
 
+[Pebble App Store Listing](https://apps.repebble.com/8a5a0ed74e85410ca8cf6799)
+
 ## Screenshots
 
 <p align="center">
